@@ -16,6 +16,7 @@ import { ApiError } from './soalService.js';
 import { firestoreAdmin } from './platform.js';
 import { idHalaman, koleksiHalaman, koleksiCari, dokDaftarIsi, akhiran, hapusHalaman, validasiKitab } from './kitabImpor.js';
 import { PERAN_KOREKSI } from './kitabKoreksi.js';
+import { tandaiBasi } from './kitabBerkas.js';
 import { bangunPotongan, GRUP_HALAMAN } from '../web/lib/cariKitab.js';
 import {
   periksaTanda, rencanaBatas, ratakan, petaSeqBaru, teksPotongan, cocokAwal, tandaiAnomali, kompakkan, bukaKompak, MAKS_TEKS_HALAMAN_CETAK, TEKS_PANJANG,
@@ -110,6 +111,7 @@ export async function aksiBatasMulai(b, kid, m, pengguna, { sekarang = () => new
   const revisi = (m.revisi || 1) + 1; const ruang = `_r${revisi}`; const t = sekarang();
   const juzMaks = Math.max(m.jumlahJuz || 1, ...tanda.map((x) => x.juz || 1));
   const kitab = validasiKitab({ ...m, jumlahHalaman: r.jumlah, jumlahJuz: juzMaks, ocrHalaman: Math.min(m.ocrHalaman || 0, r.jumlah), halamanVirtual: false, penomoranSesuaiCetak: true });
+  if (kitab.berkasAsli) kitab.berkasAsli = tandaiBasi(kitab.berkasAsli); // urutan halaman berubah: tautan PDF tetap, tetapi pemetaan halaman PDF tidak lagi dipercaya
   await berjalanRef.set({
     revisi, ruang, kitab, jumlahHalaman: r.jumlah, ...(m.sidik ? { sidik: m.sidik } : {}), mulaiAt: t, oleh: pengguna.uid,
     batas: { rencana: kompakkan(r.rencana), dasar: { ...dasarDari(m), koreksi: m.koreksi || 0, nomorDisunting: m.nomorDisunting || 0, isiDisunting: m.isiDisunting || 0, jumlahHalaman: N }, berikutnya: 1, terakhir: null, draftRev: d.rev || 0 },

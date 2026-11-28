@@ -4,6 +4,7 @@
 // (3) baru membaca koleksi `kitab` dan menulis ulang ringkasannya. Impor, otoritas, dan aktif/nonaktif membatalkan ringkasan (`batalkanDaftar`).
 // Dokumen ringkasan hanya ditulis dan dibaca Admin SDK (tanpa aturan Firestore = tertutup bagi klien).
 import { normalOtoritas } from '../web/lib/otoritas.js';
+import { ringkasBerkas } from './kitabBerkas.js';
 
 export const DOK_RINGKAS = 'kitab_ringkas/daftar';
 export const TTL_MEMORI_MS = 60_000;
@@ -18,6 +19,7 @@ export const ringkas = (id, d) => ({
   halamanVirtual: d.halamanVirtual === true, sumberJenis: (d.sumber && d.sumber.jenis) || '', ocrHalaman: d.ocrHalaman || 0,
   otoritas: (({ status, akidah, catatan }) => ({ status, akidah, catatan }))(normalOtoritas(d.otoritas)),
   bahasa: d.bahasa || 'ar', aksara: d.aksara || 'arab',
+  berkas: ringkasBerkas(d.berkasAsli), // PDF asli di Cloudinary: pembaca kitab menampilkan tombol "PDF asli" (kosong bila tidak ada)
 });
 
 const urut = (a, b) => String(a.judulLatin).localeCompare(String(b.judulLatin));

@@ -177,3 +177,13 @@ Penunjuk kitab untuk Tanya Kitab mode otomatis: dari kata kunci pertanyaan, inde
 - **Batas yang jujur**: perubahan isi tanpa perubahan jumlah halaman (koreksi teks, penyesuaian nomor) TIDAK memicu pembangunan ulang; untuk penunjuk kitab selisih itu tidak berarti. Pencarian berbasis kata, bukan makna. Belum diuji di Firestore sungguhan; ukuran dan waktu di bawah berasal dari simulasi data sintetis (sebaran Zipf), bukan teks kitab Anda.
 - **Simulasi** (600 halaman x 450 kata per kitab): 15 kitab = 2,5 juta posting, 16,7 MB, bucket rata-rata 16 KB (terbesar 24 KB); 50 kitab = 8,4 juta posting, 53 MB, bucket rata-rata 51 KB (terbesar 78 KB, batas dokumen 879 KB). Satu sapuan penuh = paling banyak 1.024 baca dan 1.024 tulis.
 - **Biaya satu pertanyaan**: paling banyak 24 pembacaan bucket (kata kunci unik; sebagian dari memori 5 menit) lalu pencarian per kitab pada paling banyak 4 kitab yang ditunjuk (+ kitab yang belum terindeks, total maksimal 6).
+
+## PDF asli di Cloudinary (29 November 2026)
+Panduan: `docs/CLOUDINARY.md`. Kode: `web/lib/cloudinary.js` (bersama), `src/kitabBerkas.js` (server), aksi `impor-berkas` di `src/kitabImpor.js`, rute `/api/cloudinary-client`.
+- `kitab/{id}.berkasAsli`: larik (maks 30) bagian, satu per PDF/jilid: `url` (wajib `https://res.cloudinary.com/<cloud kita>/(image|raw)/upload/.../*.pdf`), `publicId`, `resourceType`, `bytes`, `halamanPdf`, `versi`, `nama`,
+  `seqAwal` (jumlah halaman kitab sebelum bagian ini), `jumlahSeq`, `halPdfAwal`, `lanjutan` (seq pecahan halaman panjang; tidak punya halaman PDF sendiri), `perkiraan`, `pemetaanBasi`.
+  Halaman PDF = `halPdfAwal + (seq - seqAwal - 1) - jumlah(lanjutan <= seq)`.
+- Bidang ini tidak ada pada kitab lama (dianggap tanpa PDF). Tidak ada perubahan aturan Firestore: koleksi `kitab` tetap hanya ditulis server.
+- `pemetaanBasi` diset saat impor ulang bertahap dan saat penerapan batas halaman cetak (seq berubah). Tautan dipertahankan, nomor halaman tidak dipercaya.
+- Ringkasan kitab (`ringkas`, `ringkasMeta`) memuat `berkas` tanpa data pengunggah; cache `kitab_ringkas/daftar` bisa tertinggal sampai 15 menit, dan dibatalkan oleh `impor-berkas`.
+

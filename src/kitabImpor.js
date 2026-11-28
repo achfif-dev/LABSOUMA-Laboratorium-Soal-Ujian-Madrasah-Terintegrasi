@@ -8,6 +8,7 @@ import { firestoreAdmin } from './platform.js';
 import { batalkanDaftar } from './daftarKitab.js';
 import { VERSI_INDEKS, bangunPotongan } from '../web/lib/cariKitab.js';
 import { BAHASA, AKSARA, aksaraBawaan } from '../web/lib/bahasa.js';
+import { validasiBerkasAsli, validasiBagian, pasangBagian, tandaiBasi, ringkasBerkas } from './kitabBerkas.js';
 
 export const MAKS_HALAMAN_PER_PANGGILAN = 100;
 export const MAKS_TEKS_HALAMAN = 12000;
@@ -62,6 +63,7 @@ export function validasiKitab(k) {
   const edisi = k.edisi && typeof k.edisi === 'object' ? k.edisi : {};
   const hak = k.hakCipta && typeof k.hakCipta === 'object' ? k.hakCipta : {};
   const sumber = k.sumber && typeof k.sumber === 'object' ? k.sumber : {};
+  const berkasAsli = validasiBerkasAsli(k.berkasAsli);
   const mazhab = str(k.mazhab, 20, 'Mazhab');
   if (!MAZHAB.includes(mazhab)) tolak('KITAB_INVALID', 'Mazhab tidak dikenal.');
   const status = str(hak.status || 'belum-dicek', 20, 'Status hak cipta');
@@ -96,6 +98,7 @@ export function validasiKitab(k) {
     hakCipta: { status, catatan: str(hak.catatan, 600, 'Catatan hak cipta') },
     sumber: { jenis: jenisSumber, pengunggah: str(sumber.pengunggah, 200, 'Pengunggah'), tanggalSyamilah: str(sumber.tanggalSyamilah, 100, 'Tanggal Syamilah'), rujukan: str(sumber.rujukan, 200, 'Rujukan sumber') },
     formatParser: bil(k.formatParser ?? 1, 1, 99, 'Versi parser'),
+    ...(berkasAsli.length ? { berkasAsli } : {}), // PDF asli di Cloudinary (src/kitabBerkas.js); biasanya dipasang lewat `impor-berkas` setelah impor selesai
   };
 }
 
@@ -210,10 +213,11 @@ const ringkasMeta = (id, d) => ({
   aktif: d.aktif === true, revisi: d.revisi || 1, koreksi: d.koreksi || 0, isiDisunting: d.isiDisunting || 0, nomorDisunting: d.nomorDisunting || 0, otoritas: normalOtoritas(d.otoritas), hakCipta: d.hakCipta?.status || 'belum-dicek', bentukMatn: d.bentukMatn, diubahAt: d.diubahAt || '',
   // Bidang untuk form "Sunting data kitab" (web/KitabImpor.jsx).
   fan: d.fan || '', mazhab: d.mazhab || '', wafatH: d.wafatH ?? null, edisi: d.edisi || {}, hakCiptaCatatan: d.hakCipta?.catatan || '',
+  berkas: ringkasBerkas(d.berkasAsli), // PDF asli di Cloudinary (layar Perpustakaan)
 });
 
 // Aksi yang mengubah metadata kitab (bukan hanya halaman): ringkasan daftar kitab (src/daftarKitab.js) dibatalkan setelahnya, berhasil atau gagal sebagian.
-const AKSI_UBAH_META = new Set(['impor-mulai', 'impor-selesai', 'impor-otoritas', 'impor-aktif', 'impor-ubah', 'impor-hapus']);
+const AKSI_UBAH_META = new Set(['impor-mulai', 'impor-selesai', 'impor-otoritas', 'impor-aktif', 'impor-ubah', 'impor-hapus', 'impor-berkas']);
 
 /** Satu pintu untuk semua aksi impor. `uid` = admin yang memanggil. */
 export async function aksiImpor(body, uid, opsi = {}) {
@@ -265,6 +269,7 @@ async function aksiImporInti(body, uid, { sekarang = () => new Date().toISOStrin
     if (b.tambah === true) { // jilid berikutnya ditambahkan di belakang kitab yang sudah siap; baru terlihat pembaca saat impor-selesai menaikkan jumlahHalaman
       if (!ada.exists || meta0.status !== 'siap') tolak('KITAB_TIDAK_ADA', 'Menambah jilid hanya untuk kitab yang sudah siap. Impor jilid pertama dulu.', 404);
       const kitab = validasiKitab(b.kitab);
+      delete kitab.berkasAsli; // urutan jilid tambahan digeser saat impor-selesai; PDF-nya dipasang sesudahnya lewat `impor-berkas` dengan seqAwal yang benar
       const daftar = validasiDaftarIsi(b.daftarIsi);
       if ((kitab.bahasa || 'ar') !== (meta0.bahasa || 'ar') || (kitab.aksara || 'arab') !== (meta0.aksara || 'arab') || !!kitab.halamanVirtual !== !!meta0.halamanVirtual) {
         tolak('TAMBAH_TIDAK_SAMA', 'Jilid yang ditambahkan harus sama bahasa, aksara, dan jenis penomoran halamannya (nyata atau virtual) dengan kitab yang sudah ada.', 422);
@@ -303,12 +308,13 @@ async function aksiImporInti(body, uid, { sekarang = () => new Date().toISOStrin
   // Urutan: sembunyikan dulu, hapus isi, hapus induk terakhir. Bila terputus di tengah, kitab tetap terdaftar (tersembunyi) sehingga tombol Hapus bisa diulang.
   if (b.aksi === 'impor-hapus') {
     if (b.konfirmasi !== kid) tolak('KONFIRMASI_SALAH', 'Konfirmasi tidak cocok: ketik ID kitab persis untuk menghapus.', 422);
+    const pdfDitinggal = ada.exists ? ringkasBerkas(ada.data().berkasAsli).map((x) => ({ url: x.url, publicId: x.publicId })) : []; // dibaca SEBELUM penghapusan; berkasnya tetap di Cloudinary
     if (ada.exists) await ref.set({ ...ada.data(), aktif: false, diubahAt: sekarang(), diubahOleh: uid });
     let soalTerkait = 0; // soal menyalin teks kitab (tidak ikut hilang), tetapi tautan balik "Buka di kitab" pada soal itu akan tidak berfungsi
     try { soalTerkait = (await db.collection('soal').where('kitabId', '==', kid).limit(500).get()).docs.length; } catch { /* hanya informasi */ }
     const halamanDihapus = await hapusSemuaIsi(db, kid);
     if (ada.exists) await ref.delete();
-    return { ok: true, kitabId: kid, halamanDihapus, adaDokumen: ada.exists, soalTerkait };
+    return { ok: true, kitabId: kid, halamanDihapus, adaDokumen: ada.exists, soalTerkait, pdfDitinggal }; // PDF di Cloudinary tidak ikut terhapus: admin menghapusnya manual di Media Library
   }
 
   if (!ada.exists) tolak('KITAB_TIDAK_ADA', 'Kitab belum dimulai. Jalankan impor-mulai dulu.', 404);
@@ -355,7 +361,7 @@ async function aksiImporInti(body, uid, { sekarang = () => new Date().toISOStrin
       if (!sudahTukar) {
         await db.doc(`${koleksiCari(kid, berjalan)}/meta`).set({ versi: VERSI_INDEKS, revisi: berjalan.revisi, status: 'siap', halaman: n });
         const t = sekarang();
-        await ref.set({ ...berjalan.kitab, ...(meta.otoritas ? { otoritas: meta.otoritas } : {}), ...(berjalan.sidik ? { sidik: berjalan.sidik } : {}), status: 'siap', aktif: meta.aktif === true, revisi: berjalan.revisi, ruang: berjalan.ruang, dibuatOleh: meta.dibuatOleh || uid, dibuatAt: meta.dibuatAt || t, diubahAt: t, diubahOleh: uid });
+        await ref.set({ ...berjalan.kitab, ...(!(berjalan.kitab.berkasAsli || []).length && (meta.berkasAsli || []).length ? { berkasAsli: tandaiBasi(meta.berkasAsli) } : {}), ...(meta.otoritas ? { otoritas: meta.otoritas } : {}), ...(berjalan.sidik ? { sidik: berjalan.sidik } : {}), status: 'siap', aktif: meta.aktif === true, revisi: berjalan.revisi, ruang: berjalan.ruang, dibuatOleh: meta.dibuatOleh || uid, dibuatAt: meta.dibuatAt || t, diubahAt: t, diubahOleh: uid });
       }
       await berjalanRef.delete();
       let lamaDihapus = false;
@@ -397,6 +403,32 @@ async function aksiImporInti(body, uid, { sekarang = () => new Date().toISOStrin
     // Impor ulang bertahap yang sedang berjalan menimpa metadata saat peralihan: ikutkan perubahan ini agar tidak hilang.
     if (berjalan && !berjalan.tambah && berjalan.kitab) await berjalanRef.set({ ...berjalan, kitab: { ...berjalan.kitab, ...baru } });
     return { ok: true, kitabId: kid };
+  }
+
+  // PDF asli kitab di Cloudinary: pasang/ganti satu bagian (bagian dengan seqAwal sama diganti) atau lepas (semua, atau satu menurut seqAwal).
+  // Server hanya menyimpan tautan yang sudah divalidasi; berkas di Cloudinary tidak dihapus (unggah unsigned tidak boleh menghapus): `dilepas` dikembalikan agar admin bisa menghapusnya di Media Library.
+  if (b.aksi === 'impor-berkas') {
+    if (meta.status !== 'siap') tolak('KITAB_STATUS', 'PDF asli hanya bisa dipasang pada kitab yang impornya sudah selesai.', 409);
+    const t = sekarang(); let hasil = null;
+    await db.runTransaction(async (tx) => {
+      const segar = await tx.get(ref);
+      if (!segar.exists) tolak('KITAB_TIDAK_ADA', 'Kitab tidak ditemukan.', 404);
+      const d = segar.data();
+      let daftar = Array.isArray(d.berkasAsli) ? d.berkasAsli : []; let dilepas = [];
+      if (b.lepas === true) {
+        const aw = b.seqAwal === undefined ? null : bil(b.seqAwal, 0, MAKS_HALAMAN_KITAB - 1, 'Urutan awal');
+        const kena = (x) => aw === null || x.seqAwal === aw;
+        dilepas = daftar.filter(kena).map((x) => ({ url: x.url, publicId: x.publicId || '' })); daftar = daftar.filter((x) => !kena(x));
+      } else {
+        const bagian = validasiBagian(b.berkas);
+        if (bagian.seqAwal + bagian.jumlahSeq > (d.jumlahHalaman || 0)) tolak('BERKAS_INVALID', `Rentang halaman PDF (${bagian.seqAwal + 1}-${bagian.seqAwal + bagian.jumlahSeq}) melebihi jumlah halaman kitab (${d.jumlahHalaman}).`);
+        daftar = pasangBagian(daftar, bagian);
+      }
+      const { berkasAsli: _lama, ...sisa } = d;
+      tx.set(ref, { ...sisa, ...(daftar.length ? { berkasAsli: daftar } : {}), diubahAt: t, diubahOleh: uid });
+      hasil = { ok: true, kitabId: kid, berkas: ringkasBerkas(daftar), dilepas };
+    });
+    return hasil;
   }
 
   if (b.aksi === 'impor-aktif') {

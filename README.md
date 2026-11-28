@@ -503,3 +503,6 @@ Admin bisa mengisi tingkat, kelas, sistem ujian, mapel, kitab, dan penempatan ki
 ## Analisis butir, riwayat versi, pencarian, offline
 
 Ringkasan dan langkah pemasangan: `docs/RIWAYAT-AUDIT-DAN-PERUBAHAN.md` bagian 5. Setelah memperbarui kode, **terbitkan ulang `firestore.rules`** agar riwayat versi soal tercatat.
+
+## PDF asli kitab di Cloudinary
+Opsional, paket gratis, tanpa API secret: lihat `docs/CLOUDINARY.md` (variabel `CLOUDINARY_CLOUD_NAME` dan `CLOUDINARY_UPLOAD_PRESET`).

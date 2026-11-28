@@ -17,6 +17,7 @@ export const RUTE = {
   'app-config': () => import('../src/rute/app-config.js'),
   'assist': () => import('../src/rute/assist.js'),
   'backup': () => import('../src/rute/backup.js'),
+  'cloudinary-client': () => import('../src/rute/cloudinary-client.js'),
   'config-backup': () => import('../src/rute/config-backup.js'),
   'config': () => import('../src/rute/config.js'),
   'drive-client': () => import('../src/rute/drive-client.js'),

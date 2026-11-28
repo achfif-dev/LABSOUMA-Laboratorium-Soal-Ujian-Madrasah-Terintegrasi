@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BadgeCheck, BookOpen, ChevronLeft, ChevronRight, Copy, Hash, List, Loader2, Maximize2, Minimize2, Minus, Pencil, Plus, RefreshCw, Scissors, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { BadgeCheck, BookOpen, ChevronLeft, ChevronRight, Copy, FileText, Hash, List, Loader2, Maximize2, Minimize2, Minus, Pencil, Plus, RefreshCw, Scissors, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { buatPemuat, bagianTeks, labelEntri, rentangBab } from './lib/perpus.js';
 import { UKURAN_HURUF, LEBAR_BACA, pengaturanBaca, simpanPengaturanBaca, entriAktif, saringEntri, kursorSah, teksSalinan, labelSumberJenis } from './lib/pembaca.js';
 import { siapkanKueri, regexSorot, potongSorot, potongCuplikan, MODE_CARI } from './lib/cariKitab.js';
@@ -12,6 +12,7 @@ import PenandaBatasCetak, { TeksBertanda } from './PenandaBatasCetak.jsx';
 import AlatTeksKitab from './AlatTeksKitab.jsx';
 import { bersihkanPilihan, kirimanDariCakupan, susunCakupan, urutanDariSimpul } from './lib/pilihanBaca.js';
 import { adaTanda, tambahTanda, hapusTanda, usulHal, awalDi } from './lib/batasCetak.js';
+import { urlBukaPdf, urlGambarHalaman } from './lib/cloudinary.js';
 
 // Pembaca kitab penuh: dipakai untuk MEMBACA saja, tanpa membuat soal. Layar lebar (menutupi seluruh jendela), huruf Arab besar yang bisa diatur,
 // daftar isi yang bisa dicari, lompat ke nomor cetak, dan penyorotan rentang halaman yang dirujuk soal (tautan balik dari Bank Soal/Review).
@@ -439,6 +440,15 @@ export default function PembacaKitab({ Btn, ErrorBox, callApi, apiErr, awal = nu
                       <b className="text-ink">Hal. {p.hal}</b><span>juz {p.juz}</span><span className="hidden sm:inline">urutan {p.seq}/{total}</span>
                       {p.potongan && <span>bagian {p.potongan.ke}/{p.potongan.dari}</span>}
                       {p.nomorAnomali && <span className="text-warn">nomor cetak {p.nomorAnomali}</span>}
+                      {(() => { // PDF asli di Cloudinary (kitab.berkas dari server): buka di tab baru pada halaman PDF yang sesuai; versi gambar cocok untuk HP
+                        const pdf = urlBukaPdf(kitab.berkas, p.seq); if (!pdf) return null;
+                        const gambar = urlGambarHalaman(pdf.bagian, p.seq);
+                        const ket = pdf.basi ? 'nomor halaman PDF belum dipetakan ulang' : (pdf.perkiraan ? 'nomor halaman PDF perkiraan' : '');
+                        return (<>
+                          <a href={pdf.url} target="_blank" rel="noopener noreferrer" title={ket || 'Buka PDF asli di tab baru'} className="inline-flex items-center gap-1 underline"><FileText size={12} />PDF asli{pdf.halamanPdf ? ` hal. ${pdf.halamanPdf}${pdf.perkiraan ? '?' : ''}` : ''}</a>
+                          {gambar && <a href={gambar} target="_blank" rel="noopener noreferrer" title="Halaman PDF ini sebagai gambar (cocok untuk HP)" className="underline">gambar</a>}
+                        </>);
+                      })()}
                       {p.diverifikasi && <span className="inline-flex items-center gap-1 rounded-full bg-ok-bg px-2 py-0.5 font-semibold text-ok"><BadgeCheck size={12} /><span className="sm:hidden">terverifikasi</span><span className="hidden sm:inline">dicocokkan dengan kitab asli</span></span>}
                       {p.dikoreksi && <span className="rounded-full bg-soft px-2 py-0.5 text-soft-ink">dikoreksi</span>}
                       {disorot && <span className="ml-auto rounded-full bg-brand px-2 py-0.5 font-semibold text-brand-fg">rujukan soal</span>}

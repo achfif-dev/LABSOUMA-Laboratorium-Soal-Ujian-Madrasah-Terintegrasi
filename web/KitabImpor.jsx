@@ -7,11 +7,13 @@ import { slugKitab, isianAwal, peringatanPratinjau, peringatanDuplikat, isianSia
 import { tampilanTeks, bahasaKitab, LABEL_BAHASA } from './lib/bahasa.js';
 import IndeksGlobalPanel from './IndeksGlobalPanel.jsx';
 import { STATUS_OTORITAS, LABEL_STATUS, AKIDAH, LABEL_AKIDAH, MAKS_CATATAN, normalOtoritas } from './lib/otoritas.js';
+import { unggahPdf, periksaBerkasPdf, lanjutanDariHalaman, susunBagian, ErrorCloudinary, BATAS_BYTE_GRATIS } from './lib/cloudinary.js';
 
 // Impor perpustakaan kitab/buku dari banyak sumber (Arab maupun berhuruf Latin, mis. Indonesia/Jawa/Inggris; Pegon/Jawi tampil kanan ke kiri): .txt/.docx ekspor Syamilah, .docx/.txt/.html/.epub dengan penanda halaman, PDF berlapis teks, JSON halaman,
 // atau berkas tanpa penanda sama sekali (halaman dibagi otomatis dan ditandai virtual). Admin saja. Berkas diparse di perangkat; yang dikirim ke server hanya
 // halaman hasil parse (bukan berkas mentah). `Btn`, `ErrorBox`, `callApi`, `apiErr` dioper dari App.jsx (menghindari impor melingkar).
 const STATUS = { siap: 'Siap', mengimpor: 'Belum selesai' };
+const mb = (b) => (b / 1048576).toFixed(1).replace('.', ',');
 const HAK = { 'belum-dicek': 'Hak cipta: belum dicek', 'domain-publik': 'Domain publik', izin: 'Berizin' };
 
 // Jenis tulisan halaman untuk OCR AI: menentukan petunjuk yang diberikan ke AI dan pemeriksaan hasilnya.
@@ -94,6 +96,10 @@ export default function KitabImpor({ Btn, ErrorBox, callApi, apiErr, toast }) {
   const batalBacaRef = useRef(false);
   const [aksaraOcr, setAksaraOcr] = useState('arab');   // jenis tulisan halaman yang dibaca OCR: arab | latin | pegon
   const [urutLihat, setUrutLihat] = useState(1);   // halaman yang ditampilkan di pratinjau (urutan, bukan nomor cetak)
+  const [cfgCld, setCfgCld] = useState(null);          // { siap, cloudName, uploadPreset, folder } dari /api/cloudinary-client; null = belum dimuat
+  const [simpanPdf, setSimpanPdf] = useState(true);    // simpan juga PDF aslinya ke Cloudinary setelah impor teks selesai
+  const [unggahStatus, setUnggahStatus] = useState(null); // { id, teks, persen, galat } unggahan PDF yang sedang atau baru saja berjalan
+  const kendaliUnggahRef = useRef({});
   const sibuk = !!progres && progres.tahap !== 'gagal';
 
   // `segarkanBaca`: tombol Segarkan juga membuang ringkasan daftar kitab di server, supaya pembaca ikut melihat perubahan yang dibuat di luar aplikasi (mis. hapus lewat Firebase console). `cariSisa`: cari sisa kitab yang induknya sudah terhapus.
@@ -106,6 +112,7 @@ export default function KitabImpor({ Btn, ErrorBox, callApi, apiErr, toast }) {
     catch (e) { setErrDaftar(apiErr(e)); }
   };
   useEffect(() => { muatDaftar(); }, []);
+  useEffect(() => { callApi('/api/cloudinary-client', {}).then((r) => setCfgCld(r || { siap: false })).catch(() => setCfgCld({ siap: false })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const baca = async (f, { virtual = false, ocr = false, kolom = 'auto', halamanWord = false } = {}) => {
     setErrParse(''); setHasil(null); setIsian(null); setProgres(null); setErrImpor(null); setIdManual(false); setTawarVirtual(false); setTawarHalamanWord(0); setTawarOcr(null);
@@ -141,12 +148,66 @@ export default function KitabImpor({ Btn, ErrorBox, callApi, apiErr, toast }) {
     return n;
   });
 
+  // PDF asli di Cloudinary (paket gratis, unggah unsigned dari browser: docs/CLOUDINARY.md). Dijalankan SESUDAH impor teks selesai dan tidak pernah membatalkannya:
+  // bila gagal, kitab tetap siap dan PDF bisa diunggah lagi dari daftar kitab.
+  const cloudSiap = !!(cfgCld && cfgCld.siap);
+  const simpanPdfAsli = async ({ file, kitabId, seqAwal = 0, jumlahSeq, halPdfAwal = 1, lanjutan = [], perkiraan = false }) => {
+    kendaliUnggahRef.current = {};
+    setUnggahStatus({ id: kitabId, teks: 'Mengunggah PDF ke Cloudinary...', persen: 0, galat: false });
+    try {
+      const h = await unggahPdf({
+        cloudName: cfgCld.cloudName, uploadPreset: cfgCld.uploadPreset, folder: cfgCld.folder, berkas: file, kendali: kendaliUnggahRef.current,
+        publicId: `${kitabId}${seqAwal ? `-${seqAwal}` : ''}-${Date.now().toString(36)}`,
+        onProgres: (p) => setUnggahStatus((x) => (x ? { ...x, persen: p.total ? Math.round((p.terkirim / p.total) * 100) : 0 } : x)),
+      });
+      setUnggahStatus((x) => (x ? { ...x, teks: 'Menautkan PDF ke kitab...', persen: 100 } : x));
+      await callApi('/api/kitab', { aksi: 'impor-berkas', kitabId, berkas: susunBagian({ hasilUnggah: h, nama: file.name, seqAwal, jumlahSeq: Math.max(1, jumlahSeq), halPdfAwal, lanjutan, perkiraan }) });
+      setUnggahStatus(null); toast(`PDF asli tersimpan di Cloudinary (${mb(h.bytes)} MB).`);
+      await muatDaftar({ segarkan: true });
+      return true;
+    } catch (e) {
+      const pesan = e instanceof ErrorCloudinary ? e.message : ((apiErr(e) || {}).message || (e && e.message) || 'PDF gagal disimpan.');
+      setUnggahStatus({ id: kitabId, teks: pesan, persen: 0, galat: true });
+      return false;
+    }
+  };
+  // Unggah PDF untuk kitab yang SUDAH diimpor (mis. kitab lama yang PDF-nya dulu tidak disimpan). Pemetaan halaman PDF bersifat perkiraan: urutan = halaman PDF + selisih.
+  const pilihPdfUntukKitab = async (k, e) => {
+    const f = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try { periksaBerkasPdf(f); } catch (er) { toast(er.message); return; }
+    let seqAwal = 0;
+    if ((k.jumlahJuz || 1) > 1) {
+      const aw = window.prompt('Kitab ini berjilid. Berapa halaman (urutan) kitab yang mendahului PDF ini?\n0 = PDF ini jilid pertama / memuat kitab dari awal. Untuk jilid kedua yang menyambung 400 halaman sebelumnya, isi 400.', '0');
+      if (aw === null) return;
+      seqAwal = Number.parseInt(aw, 10);
+      if (!Number.isInteger(seqAwal) || seqAwal < 0 || seqAwal >= k.jumlahHalaman) { toast('Angka tidak sah.'); return; }
+    }
+    const awPdf = window.prompt('Halaman PDF yang memuat halaman urutan pertama bagian ini? Biasanya 1; isi 3 bila dua halaman pertama PDF hanya sampul.', '1');
+    if (awPdf === null) return;
+    const halPdfAwal = Number.parseInt(awPdf, 10);
+    if (!Number.isInteger(halPdfAwal) || halPdfAwal < 1) { toast('Angka tidak sah.'); return; }
+    await simpanPdfAsli({ file: f, kitabId: k.id, seqAwal, jumlahSeq: k.jumlahHalaman - seqAwal, halPdfAwal, perkiraan: true });
+  };
+  const lepasPdf = async (k) => {
+    if (!window.confirm(`Lepas tautan PDF asli "${k.judulLatin}" dari kitab ini? Berkasnya di Cloudinary TIDAK ikut terhapus (hapus manual di Media Library bila perlu).`)) return;
+    try {
+      const r = await callApi('/api/kitab', { aksi: 'impor-berkas', kitabId: k.id, lepas: true });
+      await muatDaftar({ segarkan: true });
+      toast(`Tautan PDF dilepas.${(r.dilepas || []).length ? ` Berkas masih ada di Cloudinary: ${r.dilepas.map((x) => x.publicId || x.url).join(', ')}` : ''}`);
+    } catch (er) { toast((apiErr(er) || {}).message || 'Gagal melepas tautan PDF.'); }
+  };
+
   const impor = async () => {
+    const dariBerkas = berkasRef.current; // diambil sekarang: setelah impor, layar direset
+    const pakaiPdf = cloudSiap && simpanPdf && !!dariBerkas && /\.pdf$/i.test(dariBerkas.name) && dariBerkas.size <= BATAS_BYTE_GRATIS;
+    const seqAwalPdf = isian.tambah ? (((daftar || []).find((x) => x.id === isian.kitabId) || {}).jumlahHalaman || 0) : 0; // jilid tambahan: urutannya menyambung kitab yang ada
+    const jumlahSeqPdf = hasil.halaman.length; const lanjutanPdf = lanjutanDariHalaman(hasil.halaman).map((q) => q + seqAwalPdf); const kitabIdPdf = isian.kitabId;
     batalRef.current = false; setErrImpor(null); setProgres({ tahap: 'mulai', tertulis: 0, total: hasil.halaman.length });
     try {
       const r = await jalankanImpor({ panggil: (b) => callApi('/api/kitab', b), hasil, isian, onProgres: setProgres, batal: () => batalRef.current });
       if (r.dibatalkan) { setProgres(null); toast(`Dibatalkan setelah ${r.tertulis} halaman. Pilih berkas yang sama lagi dan centang "lanjutkan" untuk meneruskan (kitab yang sudah siap tidak berubah).`); }
-      else { setProgres(null); setHasil(null); setIsian(null); setBerkas(''); if (simpananRef.current) { simpananRef.current.hapus(); simpananRef.current = null; } toast(`Selesai: ${r.selesai.jumlah} halaman diimpor dan kitab aktif.`); }
+      else { setProgres(null); setHasil(null); setIsian(null); setBerkas(''); if (simpananRef.current) { simpananRef.current.hapus(); simpananRef.current = null; } toast(`Selesai: ${r.selesai.jumlah} halaman diimpor dan kitab aktif.`); if (pakaiPdf) await simpanPdfAsli({ file: dariBerkas, kitabId: kitabIdPdf, seqAwal: seqAwalPdf, jumlahSeq: jumlahSeqPdf, lanjutan: lanjutanPdf }); }
     } catch (e) { setProgres({ tahap: 'gagal' }); setErrImpor(apiErr(e)); }
     muatDaftar();
   };
@@ -170,7 +231,7 @@ export default function KitabImpor({ Btn, ErrorBox, callApi, apiErr, toast }) {
     try {
       const r = await callApi('/api/kitab', { aksi: 'impor-hapus', kitabId: id, konfirmasi: id });
       setDisunting(''); setSisa((x) => (x ? x.filter((v) => v !== id) : x)); await muatDaftar();
-      toast(`Kitab dihapus (${r.halamanDihapus} halaman).${r.soalTerkait ? ` ${r.soalTerkait}${r.soalTerkait >= 500 ? '+' : ''} soal masih menautkan kitab ini: teksnya tetap ada, tetapi tombol "Buka di kitab" pada soal itu tidak akan berfungsi.` : ''}`);
+      toast(`Kitab dihapus (${r.halamanDihapus} halaman).${r.soalTerkait ? ` ${r.soalTerkait}${r.soalTerkait >= 500 ? '+' : ''} soal masih menautkan kitab ini: teksnya tetap ada, tetapi tombol "Buka di kitab" pada soal itu tidak akan berfungsi.` : ''}${(r.pdfDitinggal || []).length ? ` PDF asli masih ada di Cloudinary (${r.pdfDitinggal.map((x) => x.publicId || x.url).join(', ')}): hapus manual di Media Library bila tidak diperlukan.` : ''}`);
     } catch (e) { toast((apiErr(e) || {}).message || 'Gagal menghapus kitab. Coba lagi: penghapusan bisa diulang.'); }
     finally { setSibukKitab(''); }
   };
@@ -204,6 +265,16 @@ export default function KitabImpor({ Btn, ErrorBox, callApi, apiErr, toast }) {
       <IndeksGlobalPanel Btn={Btn} ErrorBox={ErrorBox} callApi={callApi} apiErr={apiErr} toast={toast} />
 
       {errDaftar && <ErrorBox e={errDaftar} />}
+      {unggahStatus && (
+        <div role={unggahStatus.galat ? 'alert' : 'status'} className={`rounded-2xl px-4 py-3 text-sm ${unggahStatus.galat ? 'bg-bad-bg text-bad' : 'bg-soft'}`}>
+          <p className="flex flex-wrap items-center gap-2">
+            {!unggahStatus.galat && <Loader2 size={15} className="spin" />}
+            <span className="mr-auto min-w-0 break-words"><b>{unggahStatus.id}</b>: {unggahStatus.teks}{!unggahStatus.galat ? ` ${unggahStatus.persen}%` : ''}</span>
+            {unggahStatus.galat ? <Btn kind="ghost" onClick={() => setUnggahStatus(null)}>Tutup</Btn> : <Btn kind="ghost" onClick={() => { const kd = kendaliUnggahRef.current; if (kd && kd.batal) kd.batal(); }}>Batalkan</Btn>}
+          </p>
+          {!unggahStatus.galat && <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface"><div className="h-full bg-brand transition-all" style={{ width: `${unggahStatus.persen}%` }} /></div>}
+          {unggahStatus.galat && <p className="mt-1 text-xs">Teks kitab sudah siap dipakai; hanya PDF aslinya yang belum tersimpan. Unggah lagi lewat tombol "Unggah PDF" pada kitab ini di daftar di bawah.</p>}
+        </div>)}
       <div className="rounded-2xl border border-line bg-surface">
         <div className="flex items-center gap-2 border-b border-line px-4 py-2">
           <p className="mr-auto text-sm font-semibold">Kitab tersimpan{daftar ? ` (${daftar.length})` : ''}</p>
@@ -239,6 +310,19 @@ export default function KitabImpor({ Btn, ErrorBox, callApi, apiErr, toast }) {
                     </select>
                   </label>
                   <button type="button" className="underline" onClick={() => catatanOtoritas(k)}>{normalOtoritas(k.otoritas).catatan ? 'Ubah catatan' : 'Tambah catatan'}</button>
+                </div>)}
+              {k.status === 'siap' && (cloudSiap || (k.berkas || []).length > 0) && (
+                <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <span className="font-semibold">PDF asli:</span>
+                  {(k.berkas || []).length
+                    ? k.berkas.map((b) => <a key={b.url} href={b.url} target="_blank" rel="noopener noreferrer" className="break-all underline">{b.nama || b.publicId || 'PDF'} ({mb(b.bytes)} MB){b.pemetaanBasi ? ' · nomor halaman perlu diperbarui' : ''}</a>)
+                    : <span className="text-mute">belum disimpan</span>}
+                  {cloudSiap && (
+                    <label className="inline-flex cursor-pointer items-center gap-1 underline">
+                      <Upload size={12} />{(k.berkas || []).length ? 'Ganti / tambah PDF' : 'Unggah PDF'}
+                      <input type="file" accept=".pdf,application/pdf" className="hidden" onChange={(e) => pilihPdfUntukKitab(k, e)} disabled={!!unggahStatus && !unggahStatus.galat} />
+                    </label>)}
+                  {(k.berkas || []).length > 0 && <button type="button" className="underline" onClick={() => lepasPdf(k)}>Lepas</button>}
                 </div>)}
               {k.status === 'siap' && <Btn kind="ghost" onClick={() => aktifkan(k)}>{k.aktif ? <><EyeOff size={15} />Sembunyikan</> : <><Eye size={15} />Aktifkan</>}</Btn>}
               <Btn kind="ghost" onClick={() => setDisunting(disunting === k.id ? '' : k.id)} disabled={sibukKitab === k.id}><Pencil size={15} />Sunting</Btn>
@@ -348,6 +432,13 @@ export default function KitabImpor({ Btn, ErrorBox, callApi, apiErr, toast }) {
               <input className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" inputMode="numeric" value={isian.juzAwal} onChange={(e) => ubah({ juzAwal: e.target.value.replace(/\D/g, '').slice(0, 2) })} /></label>)}
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!isian.lanjut} onChange={(e) => ubah({ lanjut: e.target.checked })} /><span>Lanjutkan impor yang terputus (berkas dan pengaturan baca harus sama persis; halaman yang sudah tertulis dilewati). Untuk kitab yang sudah siap, centang juga \"timpa\".</span></label>
 
+            {berkasRef.current && /\.pdf$/i.test(berkasRef.current.name) && (
+              <div className="rounded-xl border border-line px-4 py-3 text-sm">
+                {!cfgCld ? <p className="text-mute">Memeriksa pengaturan Cloudinary...</p>
+                  : !cfgCld.siap ? <p className="text-mute">PDF aslinya tidak akan disimpan: Cloudinary belum diatur (isi CLOUDINARY_CLOUD_NAME dan CLOUDINARY_UPLOAD_PRESET di Vercel; lihat docs/CLOUDINARY.md). Teks kitab tetap diimpor.</p>
+                  : berkasRef.current.size > BATAS_BYTE_GRATIS ? <p role="alert" className="text-warn">PDF ini {mb(berkasRef.current.size)} MB, melebihi batas 10 MB paket gratis Cloudinary, jadi PDF aslinya tidak akan disimpan (teks kitab tetap diimpor). Kompres PDF-nya, atau pecah per jilid lalu impor tiap jilid dengan "tambah jilid".</p>
+                  : <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={simpanPdf} onChange={(e) => setSimpanPdf(e.target.checked)} /><span>Simpan juga PDF aslinya ({mb(berkasRef.current.size)} MB) ke Cloudinary, supaya pembaca kitab bisa membuka halaman PDF asli. Diunggah setelah impor teks selesai; bila gagal, kitab tetap siap dan PDF bisa diunggah lagi dari daftar kitab.</span></label>}
+              </div>)}
             {progres && progres.tahap !== 'gagal' && (
               <div role="status" className="space-y-1">
                 <div className="h-2 overflow-hidden rounded-full bg-soft"><div className="h-full bg-brand transition-all" style={{ width: `${pct}%` }} /></div>
