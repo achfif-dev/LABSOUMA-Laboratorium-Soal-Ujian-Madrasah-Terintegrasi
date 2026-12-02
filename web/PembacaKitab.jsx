@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BadgeCheck, BookOpen, ChevronLeft, ChevronRight, Copy, FileText, Hash, List, Loader2, Maximize2, Minimize2, Minus, Pencil, Plus, RefreshCw, Scissors, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { buatPemuat, bagianTeks, labelEntri, rentangBab } from './lib/perpus.js';
-import { UKURAN_HURUF, LEBAR_BACA, pengaturanBaca, simpanPengaturanBaca, entriAktif, saringEntri, kursorSah, teksSalinan, labelSumberJenis } from './lib/pembaca.js';
+import { UKURAN_HURUF, LEBAR_BACA, gabungBait, pengaturanBaca, simpanPengaturanBaca, entriAktif, saringEntri, kursorSah, teksSalinan, labelSumberJenis } from './lib/pembaca.js';
 import { siapkanKueri, regexSorot, potongSorot, potongCuplikan, MODE_CARI } from './lib/cariKitab.js';
 import { SIMPANAN } from './PemilihKitab.jsx';
 import { tampilanTeks, kitabArab } from './lib/bahasa.js';
@@ -433,7 +433,7 @@ export default function PembacaKitab({ Btn, ErrorBox, callApi, apiErr, awal = nu
             <div dir={arab ? 'rtl' : 'ltr'} className={`mx-auto flex gap-4 px-1.5 py-3 sm:px-4 sm:py-5 ${jumlah === 2 ? 'max-w-none flex-col xl:flex-row' : lebar.kelas}`}>
               {halaman.map((p) => {
                 const disorot = sorot && p.seq >= sorot.dari && p.seq <= sorot.sampai;
-                const teks = bagianTeks(p, bagian);
+                const teks = gabungBait(bagianTeks(p, bagian));
                 return (
                   <article key={p.seq} data-seq={p.seq} aria-label={`Halaman ${p.hal}`} className={`min-w-0 flex-1 rounded-xl px-2 py-2 sm:px-4 sm:py-3 ${disorot ? 'bg-soft ring-2 ring-brand' : ''}`}>
                     <header dir="ltr" className="mb-2 flex select-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line pb-1.5 text-xs text-mute">

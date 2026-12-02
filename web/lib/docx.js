@@ -1,6 +1,7 @@
 // Pembaca .docx tanpa dependensi (browser dan Node): membuka ZIP lewat DecompressionStream, lalu mengambil paragraf dari word/document.xml.
 // Hanya yang dibutuhkan impor kitab: teks per paragraf, tingkat judul (gaya Heading1..9), dan apakah paragraf seluruhnya tebal.
-// Tidak membaca tabel bersarang, catatan kaki Word, gambar, atau komentar (pada berkas Syamilah yang diuji, semuanya kosong).
+// Tabel dibaca per BARIS: sel-sel satu baris digabung menjadi satu paragraf (supaya bait nazham yang ditata tabel "syatr awal | * | syatr akhir" tidak terpecah).
+// Tidak membaca tabel bersarang (kembali ke satu paragraf per sel), catatan kaki Word, gambar, atau komentar (pada berkas Syamilah yang diuji, semuanya kosong).
 import { ErrorSyamilah } from './syamilah.js';
 
 const u32 = (dv, o) => dv.getUint32(o, true);
@@ -91,9 +92,72 @@ const JEDA = { teks: '', tingkat: 0, tebal: false, jeda: true };
  * Pemisah halaman Word (`w:br w:type="page"`, `w:pageBreakBefore`, akhir seksi "halaman berikutnya") menjadi entri `{ teks:'', jeda:true }`:
  * dokumen hasil konversi PDF ke Word biasanya tidak punya penanda `[ص N]`, tetapi punya pemisah halaman asli.
  */
+const RE_TABEL = /<w:tbl(?=[\s>])|<\/w:tbl>/g;
+const RE_BARIS = /<w:tr(?:\s[^>]*)?>[\s\S]*?<\/w:tr>/g;
+const RE_SEL = /<w:tc(?:\s[^>]*)?>[\s\S]*?<\/w:tc>/g;
+// Sel yang hanya berisi penanda tengah bait (* ٭ ⁎ ✱ ...): bait sudah punya pemisah syatr sendiri, jadi tidak perlu ditambah.
+const RE_PENANDA_SYATR = /^[*٭⁎∗✱✲﹡＊•·]+$/;
+
+/** Pecah XML dokumen menjadi segmen berurutan: { tabel: false, xml } atau { tabel: true, xml, bersarang }. Tabel dikenali lewat hitungan kedalaman. */
+function pecahTabel(xml) {
+  const hasil = []; let dalam = 0; let awal = 0; let mulaiTabel = -1; let bersarang = false;
+  for (const m of xml.matchAll(RE_TABEL)) {
+    if (m[0][1] === '/') { // </w:tbl>
+      if (dalam === 0) continue;
+      dalam--;
+      if (dalam === 0) { hasil.push({ tabel: true, xml: xml.slice(mulaiTabel, m.index + m[0].length), bersarang }); awal = m.index + m[0].length; bersarang = false; }
+    } else {
+      if (dalam === 0) { if (m.index > awal) hasil.push({ tabel: false, xml: xml.slice(awal, m.index) }); mulaiTabel = m.index; } else bersarang = true;
+      dalam++;
+    }
+  }
+  if (dalam > 0) return [{ tabel: false, xml }]; // tabel tidak tertutup: jangan menebak, baca apa adanya
+  if (awal < xml.length) hasil.push({ tabel: false, xml: xml.slice(awal) });
+  return hasil.length ? hasil : [{ tabel: false, xml }];
+}
+
+/** Teks polos satu paragraf/sel (tab dan pindah baris menjadi spasi). */
+function teksPolos(xml) {
+  return xml.split('</w:p>').map((p) => { // sel berparagraf banyak: antarparagraf diberi spasi
+    let t = '';
+    for (const m of p.matchAll(RE_TEKS)) t += m[1] !== undefined ? dekode(m[1]) : ' ';
+    return t;
+  }).join(' ').replace(/[ \t]+/g, ' ').trim();
+}
+
+/**
+ * Satu baris tabel -> satu paragraf. Sel kosong dibuang. Dua sel terisi = satu bait (syatr awal, syatr akhir): disambung " * " supaya
+ * pembaca tahu batas dua syatr. Bila salah satu sel sudah berisi penanda (*), atau selnya 3+ (mis. "syatr | * | syatr"), cukup disambung spasi.
+ * Urutan sel = urutan di XML (pada tabel RTL sel pertama berada di kanan, sama dengan urutan baca Arab).
+ */
+export function barisTabelKeTeks(sel) {
+  const isi = sel.map(teksPolos).filter(Boolean);
+  if (isi.length < 2) return isi[0] || '';
+  if (isi.length === 2 && !isi.some((x) => RE_PENANDA_SYATR.test(x))) return `${isi[0]} * ${isi[1]}`;
+  return isi.join(' ');
+}
+
+function paragrafTabel(xmlTabel) {
+  const hasil = [];
+  for (const tr of xmlTabel.match(RE_BARIS) || []) {
+    const teks = barisTabelKeTeks(tr.match(RE_SEL) || []);
+    if (teks) hasil.push({ teks, tingkat: 0, tebal: false });
+  }
+  return hasil;
+}
+
 export function paragrafDariXml(xml) {
   const hasil = [];
-  for (const p of buangFallback(xml).match(RE_PARAGRAF) || []) {
+  for (const seg of pecahTabel(buangFallback(xml))) {
+    if (seg.tabel && !seg.bersarang) { hasil.push(...paragrafTabel(seg.xml)); continue; }
+    hasil.push(...paragrafBiasa(seg.xml));
+  }
+  return hasil;
+}
+
+function paragrafBiasa(xml) {
+  const hasil = [];
+  for (const p of xml.match(RE_PARAGRAF) || []) {
     const gaya = /<w:pStyle\s+w:val="Heading(\d)"/.exec(p);
     const ppr = (/<w:pPr>[\s\S]*?<\/w:pPr>/.exec(p) || [''])[0];
     if (/<w:pageBreakBefore\b(?![^>]*w:val="(?:0|false|off)")/.test(ppr)) hasil.push({ ...JEDA });

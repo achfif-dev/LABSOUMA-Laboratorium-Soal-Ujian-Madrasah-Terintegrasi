@@ -9,6 +9,7 @@ import { parseSyamilah, ErrorSyamilah } from './syamilah.js';
 import { bacaDocx } from './docx.js';
 import { parsePenandaSisip, paragrafDariTeks } from './penandaSisip.js';
 import { pecahHalamanPanjang } from './pecahHalaman.js';
+import { gabungBaitHasil } from './bait.js';
 import { parseEpub, parseHtml, parseJson, parseTeksBebas, parseDocxBebas, parseDocxHalaman, jumlahJedaHalaman } from './sumberLain.js';
 import { bacaPdfKitab } from './pdfKitab.js';
 import { aksaraDominan, tebakBahasa, aksaraBawaan } from './bahasa.js';
@@ -36,7 +37,7 @@ const tanpaPenanda = (e) => (e instanceof ErrorSyamilah && e.kode === 'TANPA_PEN
 
 /** @param {{nama?:string, buffer?:ArrayBuffer, teks?:string, virtual?:boolean, halamanWord?:boolean, halAwal?:number, bacaPdf?:Function, bukaPdf?:Function, onProgres?:Function, batal?:()=>boolean, ocr?:object, kolom?:'auto'|'tutup', paragraf?:boolean}} berkas  `buffer` untuk .docx/.pdf/.epub; teks/HTML/JSON boleh `teks` atau `buffer`. `halAwal` = nomor cetak halaman pertama (PDF, halaman virtual).
  *  Khusus PDF: `onProgres({tahap,n,total})` dan `batal()` untuk pembacaan panjang; `ocr: { mode:'perlu'|'semua', panggil }` membaca halaman pindai/rusak dengan OCR AI (lihat pdfKitab.js). */
-export async function bacaDokumenKitab(berkas) { return tetapkanBahasa(pecahHalamanPanjang(await bacaMentah(berkas))); }
+export async function bacaDokumenKitab(berkas) { return tetapkanBahasa(pecahHalamanPanjang(gabungBaitHasil(await bacaMentah(berkas)))); }
 
 /** Cuplikan teks untuk mendeteksi bahasa: 30 halaman pertama dan 30 halaman dari tengah (sampul/pengantar saja tidak menentukan). */
 const cuplikan = (halaman) => {
