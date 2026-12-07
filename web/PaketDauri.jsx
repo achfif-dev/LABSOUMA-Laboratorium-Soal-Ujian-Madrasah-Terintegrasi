@@ -8,7 +8,7 @@ import * as NK from './lib/naskah.js';
 import { isolasiArab } from './lib/isolasiArab.js';
 import { faktaSahDi, jejakFaktaButir, spekDenganFakta } from './lib/fakta.js';
 import * as PKK from './lib/paketKembar.js';
-import { bagianTeks } from './lib/perpus.js';
+import { bagianTeksPolos } from './lib/perpus.js';
 import { DraftNote, SaranCtx, cleanArabic, kitabUntuk, labelTingkat, tingkatAktif } from './bersama.jsx';
 import { bacaFile, siapkanFoto } from './bacaBerkas.js';
 import { BatasPaket, PemilihKitab } from './panelMalas.jsx';
@@ -407,7 +407,7 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
   // Halaman dari perpustakaan: tiap halaman jadi satu sumber dengan nomor cetaknya sendiri, jadi rujukan hal. per butir akurat.
   const tambahPerpus = (r, opsi = {}) => {
     if (opsi.ganti) { // dari batas ujian (BatasPaket): menggantikan halaman perpustakaan di materi, tanpa memilih halaman lagi
-      const dari = r.halaman.map((p) => ({ id: `${r.kitabId}:${p.seq}`, nama: r.nama, teks: bagianTeks(p, r.bagian), hal: String(p.hal).slice(0, 20), juz: String(p.juz) })).filter((x) => x.teks.trim()).slice(0, 60);
+      const dari = r.halaman.map((p) => ({ id: `${r.kitabId}:${p.seq}`, nama: r.nama, teks: bagianTeksPolos(p, r.bagian), hal: String(p.hal).slice(0, 20), juz: String(p.juz) })).filter((x) => x.teks.trim()).slice(0, 60);
       if (!dari.length) { toast('Halaman dalam batas ujian tidak memuat teks.'); return; }
       setPerpus(dari); setMateriOto(opsi.kunci || null); setPilihSendiri(false);
       if (!nama.trim()) setNama(r.nama);
@@ -417,7 +417,7 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
       return;
     }
     const ada = new Set(perpus.map((x) => x.id));
-    const baru = r.halaman.map((p) => ({ id: `${r.kitabId}:${p.seq}`, nama: r.nama, teks: bagianTeks(p, r.bagian), hal: String(p.hal).slice(0, 20), juz: String(p.juz) })).filter((x) => x.teks.trim() && !ada.has(x.id));
+    const baru = r.halaman.map((p) => ({ id: `${r.kitabId}:${p.seq}`, nama: r.nama, teks: bagianTeksPolos(p, r.bagian), hal: String(p.hal).slice(0, 20), juz: String(p.juz) })).filter((x) => x.teks.trim() && !ada.has(x.id));
     if (!baru.length) { toast('Halaman itu sudah ada di materi (atau kosong).'); return; }
     if (perpus.length && perpus[0].nama.toLowerCase() !== r.nama.toLowerCase() && !window.confirm(`Materi berisi halaman dari "${perpus[0].nama}". Menambahkan dari "${r.nama}" mencampur dua kitab dalam satu paket. Lanjutkan?`)) return;
     setPerpus((l) => [...l, ...baru].slice(0, 60)); setMateriOto(null); // halaman pilihan sendiri: batas tidak lagi menggantikan materi otomatis

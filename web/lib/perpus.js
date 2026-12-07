@@ -1,6 +1,7 @@
 // Pemilih kitab/bab/halaman dari perpustakaan (tanpa React): pencocokan katalog, pemotongan matn/syarah, penggabungan teks dan nomor halaman,
 // serta pemuat halaman dengan simpanan memori. Server: src/kitabBaca.js. Layar: web/PemilihKitab.jsx.
 import { cariKitabDi } from './kitabNama.js';
+import { teksPolos } from './strukturTeks.js';
 import { tempelNomor } from './nomorHalaman.js';
 
 export const MAKS_TEKS_SOAL = 6000; // batas teks per soal (Penyusunan Soal)
@@ -23,7 +24,10 @@ export function bagianTeks(p, bagian = 'semua') {
   return bagian === 'matn' ? p.teks.slice(0, p.batasMatn).trim() : p.teks.slice(p.batasMatn).trim();
 }
 
-export const gabungTeks = (halaman, bagian = 'semua') => halaman.map((p) => bagianTeks(p, bagian)).filter(Boolean).join('\n');
+/** Seperti bagianTeks tetapi tanpa penanda tabel/bagan dan geometri (strukturTeks.js): untuk salinan, AI, dan Penyusunan Soal. Pembaca memakai bagianTeks (mentah) untuk menggambar struktur. */
+export const bagianTeksPolos = (p, bagian = 'semua') => teksPolos(bagianTeks(p, bagian));
+
+export const gabungTeks = (halaman, bagian = 'semua') => halaman.map((p) => bagianTeksPolos(p, bagian)).filter(Boolean).join('\n');
 
 /** "31", "31-33", atau '' dari nomor-nomor cetak (nomor cetak tidak selalu menaik, jadi ambil terkecil sampai terbesar). */
 export function rentangHal(...daftar) {

@@ -6,6 +6,7 @@ import { bersihkanRujukan, rentangRujukan, idHalaman, MAKS_HALAMAN_RUJUKAN } fro
 import { bentukSah } from './bentuk.js';
 import { periksaSoalDenganTeks } from '../web/lib/periksaRujukan.js';
 import { normalOtoritas, peringatanOtoritas, bolehJadiDasar, LABEL_STATUS } from './otoritas.js';
+import { teksPolos } from '../web/lib/strukturTeks.js';
 
 const teks = (v, maks = 4000) => String(v == null ? '' : v).slice(0, maks);
 
@@ -36,7 +37,7 @@ export async function periksaRujukan(body, deps = {}) {
   const snaps = await Promise.all(ids.map((id) => db.doc(`${koleksiHalaman(v.rujukan.kitabId, m)}/${id}`).get()));
   const halaman = snaps.filter((x) => x.exists).map((x) => x.data()).sort((a, b) => a.seq - b.seq);
   if (!halaman.length) throw new ApiError(404, 'HALAMAN_TIDAK_ADA', 'Halaman rujukan tidak ditemukan di perpustakaan.');
-  const hasil = periksaSoalDenganTeks(v.soal, halaman.map((p) => p.teks).join('\n'));
+  const hasil = periksaSoalDenganTeks(v.soal, halaman.map((p) => teksPolos(p.teks)).join('\n'));
   // Konteks dari data perpustakaan (bukan tebakan): status otoritas kitab menurut admin, dan halaman OCR yang belum dicocokkan dengan kitab asli.
   const st = normalOtoritas(m.otoritas).status; const peringatan = peringatanOtoritas(m);
   const ocrBelum = halaman.filter((p) => p.ocr === true && !p.diverifikasi).length;

@@ -5,6 +5,7 @@
 // (indeks, daftar isi) menempel di halaman terakhir. Memecahnya diam-diam akan menyembunyikan kerusakan data, jadi dibiarkan dan ditolak.
 export const BATAS_PECAH = 6000;
 export const BATAS_WAJAR = 30000;
+import { rentangBlok } from './strukturTeks.js';
 const idHalaman = (seq) => `p${String(seq).padStart(5, '0')}`;
 
 // Posisi (indeks sesudah pemisah) terdekat ke `ideal` dalam [awal, akhir]; -1 bila tidak ada.
@@ -29,13 +30,17 @@ export function potongTeks(teks, maks = BATAS_PECAH) {
   if (n <= 1) return [{ mulai: 0, teks }];
   const sasaran = Math.ceil(teks.length / n);
   const hasil = []; let dari = 0;
+  const blok = rentangBlok(teks); // tabel/bagan (strukturTeks.js) tidak boleh terpotong di tengah
+  const dalamBlok = (i) => blok.some((r) => i > r.mulai && i < r.akhir);
   while (dari < teks.length) {
     let akhir = teks.length;
     if (teks.length - dari > maks) {
       const batas = dari + maks; const ideal = dari + sasaran; const awal = dari + Math.floor(sasaran * 0.5);
       akhir = -1;
-      for (const uji of UJI) { akhir = terdekat(teks, awal, batas, ideal, uji); if (akhir > 0) break; }
-      if (akhir <= dari) akhir = batas; // tanpa pemisah sama sekali: potong keras
+      for (const uji of UJI) { akhir = terdekat(teks, awal, batas, ideal, (t, i) => !dalamBlok(i) && uji(t, i)); if (akhir > 0) break; }
+      if (akhir <= dari) { // tanpa pemisah sama sekali: potong keras, tetapi mundur ke awal blok bila potongan jatuh di dalam blok
+        akhir = batas; const r = blok.find((x) => akhir > x.mulai && akhir < x.akhir); if (r && r.mulai > dari) akhir = r.mulai;
+      }
     }
     const mentah = teks.slice(dari, akhir); const depan = mentah.length - mentah.trimStart().length; const t = mentah.trim();
     if (t) hasil.push({ mulai: dari + depan, teks: t });

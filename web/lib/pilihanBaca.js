@@ -1,6 +1,6 @@
 // Logika murni alat AI di pembaca kitab (web/AlatTeksKitab.jsx, web/PembacaKitab.jsx): teks yang dipilih atau halaman yang tampil -> cakupan teks,
 // pemeriksaan kelayakan untuk AI, dan kiriman ke Penyusunan Soal. Tanpa React/DOM agar bisa diuji (test/pilihanBaca.test.js).
-import { MAKS_TEKS_SOAL, MAKS_BAB_FORM, namaUntukForm, rentangHal, bagianTeks } from './perpus.js';
+import { MAKS_TEKS_SOAL, MAKS_BAB_FORM, namaUntukForm, rentangHal, bagianTeksPolos } from './perpus.js';
 import { gabungRujukan, rujukanDariHalaman, RUJUKAN_KOSONG } from './rujukan.js';
 import { bahasaOtomatis, hitungAksara } from './bahasa.js';
 
@@ -41,7 +41,7 @@ export function susunCakupan({ pilihan = null, halaman = [], bagian = 'semua' } 
     const dipakai = tampil.filter((p) => seqs.has(p.seq));
     return { mode: 'pilihan', teks: pil, panjang: pil.length, halaman: dipakai.length ? dipakai : tampil, terlaluPanjang: pil.length > MAKS_TEKS_AI };
   }
-  const teks = bersihkanPilihan(tampil.map((p) => bagianTeks(p, bagian)).filter(Boolean).join('\n'));
+  const teks = bersihkanPilihan(tampil.map((p) => bagianTeksPolos(p, bagian)).filter(Boolean).join('\n'));
   if (!teks) return { mode: 'kosong', teks: '', panjang: 0, halaman: tampil, terlaluPanjang: false };
   return { mode: 'halaman', teks, panjang: teks.length, halaman: tampil, terlaluPanjang: teks.length > MAKS_TEKS_AI };
 }

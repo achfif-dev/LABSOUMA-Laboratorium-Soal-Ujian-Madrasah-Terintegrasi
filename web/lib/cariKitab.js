@@ -5,6 +5,7 @@
 //
 // Indeks: Firestore tidak punya pencarian teks penuh dan membaca 5.000 halaman per pencarian menghabiskan kuota. Maka teks normal tiap kitab disimpan
 // sebagai dokumen potongan (<= MAKS_KARAKTER_POTONGAN karakter) di kitab/{id}/cari/*: satu pencarian = sekitar 20-40 pembacaan, bukan ribuan.
+import { teksPolos } from './strukturTeks.js';
 export const VERSI_INDEKS = 1;
 export const GRUP_HALAMAN = 100;                 // halaman per grup indeks (sama dengan MAKS_HALAMAN_PER_PANGGILAN impor, agar potongan sejajar dengan batch impor)
 export const MAKS_KARAKTER_POTONGAN = 250000;    // 250 ribu karakter Arab = sekitar 500 KB, aman di bawah batas 1 MiB per dokumen Firestore
@@ -99,7 +100,7 @@ export function bangunPotongan(halaman, maks = MAKS_KARAKTER_POTONGAN) {
     let cur = null; let n = 0;
     const tutup = () => { if (cur) { cur.data.dari = cur.data.s[0]; cur.data.sampai = cur.data.s[cur.data.s.length - 1]; hasil.push(cur); } cur = null; n = 0; };
     for (const p of isi) {
-      const t = normalCari(p.teks);
+      const t = normalCari(teksPolos(p.teks)); // tanpa penanda dan geometri tabel/bagan
       if (cur && n + t.length > maks) tutup();
       if (!cur) cur = { id: idPotongan(p.seq), data: { dari: p.seq, sampai: p.seq, s: [], h: [], j: [], t: [] } };
       cur.data.s.push(p.seq); cur.data.h.push(p.hal); cur.data.j.push(p.juz); cur.data.t.push(t); n += t.length;

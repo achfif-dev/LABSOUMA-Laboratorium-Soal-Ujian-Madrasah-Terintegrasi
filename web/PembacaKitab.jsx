@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BadgeCheck, BookOpen, ChevronLeft, ChevronRight, Copy, FileText, Hash, List, Loader2, Maximize2, Minimize2, Minus, Pencil, Plus, RefreshCw, Scissors, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { buatPemuat, bagianTeks, labelEntri, rentangBab } from './lib/perpus.js';
 import { UKURAN_HURUF, LEBAR_BACA, gabungBait, pengaturanBaca, simpanPengaturanBaca, entriAktif, saringEntri, kursorSah, teksSalinan, labelSumberJenis } from './lib/pembaca.js';
+import { TeksBerstruktur } from './StrukturTeks.jsx';
+import { adaStruktur } from './lib/strukturTeks.js';
 import { siapkanKueri, regexSorot, potongSorot, potongCuplikan, MODE_CARI } from './lib/cariKitab.js';
 import { SIMPANAN } from './PemilihKitab.jsx';
 import { tampilanTeks, kitabArab } from './lib/bahasa.js';
@@ -465,7 +467,7 @@ export default function PembacaKitab({ Btn, ErrorBox, callApi, apiErr, awal = nu
                       <TeksBertanda p={p} tanda={batas.tanda} arab={arab} px={px} bahasa={kitab && kitab.bahasa && kitab.bahasa !== 'lain' ? kitab.bahasa : (arab ? 'ar' : undefined)} onKetuk={ketukBaris} />
                     ) : (
                     <div {...(kitab && kitab.bahasa && kitab.bahasa !== 'lain' ? { lang: kitab.bahasa } : (arab ? { lang: 'ar' } : {}))} className={`${arab ? 'ar text-right' : 'text-left'} whitespace-pre-wrap break-words`} style={{ fontSize: `${px}px`, lineHeight: arab ? 2.15 : 1.75 }}>
-                      {teks ? potongSorot(teks, reSorot).map((x, i) => (x.m ? <mark key={i} className="rounded bg-warn-bg px-0.5 text-ink">{x.t}</mark> : <React.Fragment key={i}>{x.t}</React.Fragment>))
+                      {teks ? (adaStruktur(teks) ? <TeksBerstruktur teks={teks} reSorot={reSorot} arab={arab} /> : potongSorot(teks, reSorot).map((x, i) => (x.m ? <mark key={i} className="rounded bg-warn-bg px-0.5 text-ink">{x.t}</mark> : <React.Fragment key={i}>{x.t}</React.Fragment>)))
                         : <span className="text-sm text-mute" dir="ltr">(halaman tanpa teks pada bagian ini)</span>}
                     </div>
                     )}

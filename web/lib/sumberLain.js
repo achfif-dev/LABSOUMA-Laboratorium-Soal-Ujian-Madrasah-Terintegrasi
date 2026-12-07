@@ -82,7 +82,7 @@ export function paginasiVirtual(paragraf, { target = TARGET_HALAMAN_VIRTUAL } = 
   const tutup = () => { if (cur.length) halaman.push(cur.join('\n')); cur = []; panjang = 0; };
   for (const p of paragraf) {
     const t = normalArab(p.teks); if (!t) continue;
-    const penting = (p.tingkat >= 1 && p.tingkat <= 3) || calonJudul(t);
+    const penting = !p.blok && ((p.tingkat >= 1 && p.tingkat <= 3) || calonJudul(t));
     if (panjang >= target) tutup();
     if (penting && t.length <= 300) judul.push({ judul: t.slice(0, 300), level: p.tingkat >= 1 && p.tingkat <= 3 ? Math.min(3, p.tingkat) : levelKata(t), seq: halaman.length + 1 });
     if (t.length > target * 2) {
@@ -181,7 +181,7 @@ export function parseDocxHalaman(paragraf, { halAwal = 1 } = {}) {
   if (!halaman.length) throw tanpaTeks('Berkas tidak berisi teks yang bisa dibaca.');
   const judul = [];
   halaman.forEach((h, i) => h.forEach(({ t, p }) => {
-    const penting = (p.tingkat >= 1 && p.tingkat <= 3) || calonJudul(t);
+    const penting = !p.blok && ((p.tingkat >= 1 && p.tingkat <= 3) || calonJudul(t));
     if (penting && t.length <= 300) judul.push({ judul: t.slice(0, 300), level: p.tingkat >= 1 && p.tingkat <= 3 ? Math.min(3, p.tingkat) : levelKata(t), seq: i + 1 });
   }));
   const hasil = susunHasil({ halaman: halaman.map((h) => ({ teks: h.map((x) => x.t).join('\n') })), judul, namaJudul: judulDariBaris(paragraf), jenis: 'docx-halaman', halAwal });

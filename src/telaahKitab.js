@@ -11,6 +11,7 @@
 //   - jawab: metode baca kitab (src/pemahamanKitab.js), peta tiap halaman (dihitung kode), panduan menurut jenis pertanyaan; butir dilabeli lapisan dan sifatnya.
 // Alasan tidak memakai putaran alat: adaptor Gemini (penyedia bawaan) hanya mendukung satu giliran per panggilan, dan putaran terbuka sulit dibatasi biayanya.
 import { ApiError, getModel, getClient, clean } from './soalService.js';
+import { teksPolos } from '../web/lib/strukturTeks.js';
 import { firestoreAdmin } from './platform.js';
 import { runTool } from './assistService.js';
 import { validasiKitabId, koleksiHalaman, idHalaman } from './kitabImpor.js';
@@ -205,7 +206,7 @@ export async function tanyaKitab(body, deps = {}) {
       const snap = await db.doc(`${koleksiHalaman(k.id, k.m)}/${idHalaman(q)}`).get();
       if (!snap.exists) continue;
       const d = snap.data(); const id = `H${urut.length + 1}`;
-      halaman.set(id, { teks: String(d.teks || ''), kitabId: k.id, judul: infoKitab.judul, seq: d.seq, juz: d.juz, hal: d.hal, m: k.m, ocr: d.ocr === true, diverifikasi: !!d.diverifikasi, dikoreksi: !!d.dikoreksi, lanjutan: L.arah }); urut.push(id);
+      halaman.set(id, { teks: teksPolos(String(d.teks || '')), kitabId: k.id, judul: infoKitab.judul, seq: d.seq, juz: d.juz, hal: d.hal, m: k.m, ocr: d.ocr === true, diverifikasi: !!d.diverifikasi, dikoreksi: !!d.dikoreksi, lanjutan: L.arah }); urut.push(id);
     }
     if (!halaman.size) throw new ApiError(404, 'HALAMAN_TIDAK_ADA', 'Halaman berikutnya tidak bisa dibaca. Coba lagi.');
     const dibaca = urut.map((id) => halaman.get(id).seq);
@@ -268,7 +269,7 @@ export async function tanyaKitab(body, deps = {}) {
 
   // 4. baca halaman terpilih
   const halaman = new Map(); const urut = [];
-  const tambah = (d, t, ekstra = {}) => { const id = `H${urut.length + 1}`; halaman.set(id, { teks: String(d.teks || ''), kitabId: t.kitabId, judul: t.m.judulLatin || t.kitabId, seq: d.seq, juz: d.juz, hal: d.hal, m: t.m, ocr: d.ocr === true, diverifikasi: !!d.diverifikasi, dikoreksi: !!d.dikoreksi, ...ekstra }); urut.push(id); return id; };
+  const tambah = (d, t, ekstra = {}) => { const id = `H${urut.length + 1}`; halaman.set(id, { teks: teksPolos(String(d.teks || '')), kitabId: t.kitabId, judul: t.m.judulLatin || t.kitabId, seq: d.seq, juz: d.juz, hal: d.hal, m: t.m, ocr: d.ocr === true, diverifikasi: !!d.diverifikasi, dikoreksi: !!d.dikoreksi, ...ekstra }); urut.push(id); return id; };
   for (const t of terpilih) {
     const snap = await db.doc(`${koleksiHalaman(t.kitabId, t.m)}/${idHalaman(t.seq)}`).get();
     if (!snap.exists) continue;

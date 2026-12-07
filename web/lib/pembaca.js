@@ -1,5 +1,5 @@
 // Logika murni pembaca kitab (web/PembacaKitab.jsx): ukuran huruf, lebar kolom, pengaturan yang diingat di perangkat, dan pembantu daftar isi.
-import { bagianTeks } from './perpus.js';
+import { bagianTeks, bagianTeksPolos } from './perpus.js';
 import { RE_KITAB_ID } from './rujukan.js';
 
 export const UKURAN_HURUF = [20, 24, 28, 32, 38, 44, 52, 60]; // px; bawaan indeks 3 = 32px (besar, untuk dibaca di layar lebar atau diproyeksikan)
@@ -57,7 +57,7 @@ export const kursorSah = (k, total, jumlah = 1) => Math.min(Math.max(1, Math.tru
 /** Teks untuk ditempel ke tempat lain: isi halaman diikuti rujukan satu baris. */
 export function teksSalinan(kitab, halaman, bagian = 'semua') {
   if (!halaman || !halaman.length) return '';
-  const isi = halaman.map((p) => bagianTeks(p, bagian)).filter(Boolean).join('\n\n');
+  const isi = halaman.map((p) => bagianTeksPolos(p, bagian)).filter(Boolean).join('\n\n');
   const nomor = halaman.length > 1 ? `${halaman[0].hal}–${halaman[halaman.length - 1].hal}` : String(halaman[0].hal);
   return `${isi}\n\n— ${(kitab && (kitab.judulLatin || kitab.judul)) || ''}, hal. ${nomor}`;
 }

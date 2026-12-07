@@ -119,7 +119,7 @@ export function parsePenandaSisip(paragrafMasuk, opsi = {}) {
     const t0 = tanpaEkor(rapikan(semuaTeks[pi]));
     if (!t0) continue;
     const posisi = halaman.length || 1;
-    if (!RE_ADA.test(t0) && (p.tingkat > 0 || (!punyaGaya && t0.length <= 100 && KATA_KUNCI_BAB.test(t0)))) {
+    if (!p.blok && !RE_ADA.test(t0) && (p.tingkat > 0 || (!punyaGaya && t0.length <= 100 && KATA_KUNCI_BAB.test(t0)))) { // blok tabel/bagan bukan judul
       mentah.push({ judul: judulBersih(t0), level: p.tingkat > 0 ? Math.min(p.tingkat, 4) : levelKata(t0), posisi }); continue;
     }
     if (label && t0 === label) { labelDibuang++; continue; }

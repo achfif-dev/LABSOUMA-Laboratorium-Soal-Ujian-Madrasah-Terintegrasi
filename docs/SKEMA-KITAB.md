@@ -67,6 +67,23 @@ Dasar rancangan format `[ص N]`: Hasyiyah ad-Dasuqi 'ala Umm al-Barahin (.docx, 
 Pada kitab berlapis (syarah + hasyiyah) label pemisah lapisan dibuang dan teks dibiarkan mengalir (`batasMatn: null`), karena kalimat hasyiyah melintasi label.
 `sumber.jenis`: `syamilah-txt` | `syamilah-docx` | `teks-penanda` | `pdf` | `pdf-ocr` (PDF yang sebagian/seluruh halamannya dibaca OCR AI; kitab memuat `ocrHalaman`, halaman memuat `ocr: true`) | `epub` | `html` | `json` | `teks-virtual`; `sumber.rujukan` memuat "Syamilah #id" bila terbaca.
 
+## Tabel dan bagan di dalam halaman (`web/lib/strukturTeks.js`, `web/StrukturTeks.jsx`)
+Skema halaman tidak berubah: `teks` tetap satu string. Tabel berkolom dan bagan (kotak + garis, mis. pohon klasifikasi) ditulis sebagai blok bertanda yang tetap terbaca bila tidak digambar:
+
+```
+⟦tabel⟧                          ⟦bagan⟧
+sel │ ⟨k2⟩sel gabung kolom         teks kotak 1
+⟨b2⟩sel gabung baris │ sel         teks kotak 2 ¶ baris kedua dalam kotak
+⟨⟩                               ⟦peta 1000x640 k:x,y,w,h;... g:x1,y1,x2,y2;...⟧
+⟦/tabel⟧                         ⟦/bagan⟧
+```
+- Sumber: `.docx` (`web/lib/docx.js`). Tabel yang BUKAN bait (kolom 4+, sel gabung, satu kolom banyak baris, dua kolom berlabel pendek atau "istilah : contoh") menjadi blok tabel. Bait (nazham; sel tengah pendek tanpa huruf, mis. ۞ atau *, atau dua sel panjang) tetap satu baris seperti sebelumnya. Grup bentuk Word (`wpg`) dengan >= 2 kotak bertulisan menjadi blok bagan (transformasi grup bersarang dan flip garis diterapkan; konektor siku dihampiri tiga ruas lurus; rotasi tidak dibaca). Kotak teks tunggal menjadi paragraf biasa. Teks yang meluap keluar kotak (sesudah >= 3 paragraf kosong) dibuang.
+- Pembaca (`PembacaKitab.jsx`) menggambar blok sebagai `<table>` dan kotak+SVG; halaman tanpa blok memakai jalur lama. Pencarian menyorot teks di dalam sel/kotak. Tabel dan bagan yang lebih lebar dari layar bisa digeser ke samping.
+- Konsumen yang butuh teks bersih memakai `teksPolos()` (tanpa penanda dan geometri): indeks pencarian (`bangunPotongan`), salinan, kiriman ke Penyusunan Soal/Paket Dauri, telaah AI, dan pemeriksa rujukan. Sel tabel menjadi `a | b`, paragraf dalam sel/kotak menjadi `x / y`.
+- Pemecah halaman panjang (`pecahHalaman.js`) tidak memotong di dalam blok; blok tidak dihitung sebagai judul bab.
+- Blok rusak (tak tertutup, jumlah kotak tak cocok dengan peta) dibaca sebagai teks biasa. Kitab yang SUDAH diimpor tidak berubah; impor ulang ("timpa") diperlukan agar tabel/bagan muncul.
+- Batas yang diketahui: tabel di dalam kotak teks diratakan menjadi daftar baris; gambar/foto dan catatan kaki Word tidak dibaca; berkas PDF/EPUB tidak membuat blok (hanya `.docx`).
+
 ## Impor (sudah dikodekan: `src/kitabImpor.js`, `api/kitab.js`, `web/KitabImpor.jsx`)
 Menu: **Kelola > Perpustakaan** (admin saja).
 1. Admin memilih `.txt`; berkas diparse di perangkat (`web/lib/syamilah.js`), lalu tampil pratinjau dan peringatan.
