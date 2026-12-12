@@ -46,9 +46,8 @@ export default function useGesekHalaman({ areaRef, aktif, arab, bisaMaju, bisaMu
     pulihkan(el, true);
   }, []);
 
-  useEffect(() => {
-    const area = areaRef.current;
-    if (!area) return undefined;
+  // Pasang pendengar sentuh ke `area`; mengembalikan fungsi pelepas.
+  const pasang = (area) => {
     let s = null;
     const batal = (anim) => { if (s) pulihkan(s.el, anim); s = null; };
 
@@ -98,13 +97,26 @@ export default function useGesekHalaman({ areaRef, aktif, arab, bisaMaju, bisaMu
     area.addEventListener('touchstart', mulai, { passive: true });
     area.addEventListener('touchmove', gerak, { passive: true });
     area.addEventListener('touchend', lepas, { passive: true });
-    area.addEventListener('touchcancel', () => batal(true), { passive: true });
+    const batalSentuh = () => batal(true);
+    area.addEventListener('touchcancel', batalSentuh, { passive: true });
     return () => {
       area.removeEventListener('touchstart', mulai); area.removeEventListener('touchmove', gerak);
-      area.removeEventListener('touchend', lepas);
-      clearTimeout(timer.current); clearTimeout(timerCadang.current);
+      area.removeEventListener('touchend', lepas); area.removeEventListener('touchcancel', batalSentuh);
     };
-  }, [areaRef]);
+  };
+
+  // Area isi kitab baru ada setelah kitab dipilih (sebelumnya layar pilih kitab), dan bisa dibuat ulang: cek tiap render, pasang ulang bila elemennya berganti.
+  const terpasang = useRef(null);
+  useEffect(() => {
+    const area = areaRef.current;
+    if (terpasang.current && terpasang.current.area === area) return;
+    if (terpasang.current) { terpasang.current.lepas(); terpasang.current = null; }
+    if (area) terpasang.current = { area, lepas: pasang(area) };
+  });
+  useEffect(() => () => {
+    if (terpasang.current) terpasang.current.lepas();
+    terpasang.current = null; clearTimeout(timer.current); clearTimeout(timerCadang.current);
+  }, []);
 
   return { selesaiMuat };
 }
