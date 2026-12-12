@@ -9,7 +9,7 @@ export const MAKS_HALAMAN_PDF = 3000;
 export const MAKS_B64_GAMBAR = 2_900_000; // di bawah batas server (MAX_GAMBAR_B64 = 3.000.000)
 const MAKS_ENTRI_OUTLINE = 3000;
 let pustaka = null;
-async function muatPdfjs() {
+export async function muatPdfjs() {
   if (pustaka) return pustaka;
   const [m, worker] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]);
   const lib = m.default && m.default.getDocument ? m.default : m;

@@ -8,6 +8,7 @@ import { tampilanTeks, bahasaKitab, LABEL_BAHASA } from './lib/bahasa.js';
 import IndeksGlobalPanel from './IndeksGlobalPanel.jsx';
 import { STATUS_OTORITAS, LABEL_STATUS, AKIDAH, LABEL_AKIDAH, MAKS_CATATAN, normalOtoritas } from './lib/otoritas.js';
 import { unggahPdf, periksaBerkasPdf, lanjutanDariHalaman, susunBagian, ErrorCloudinary, BATAS_BYTE_GRATIS } from './lib/cloudinary.js';
+import { kompresPdf, perluKompres, MAKS_BYTE_ASAL } from './lib/kompresPdf.js';
 
 // Impor perpustakaan kitab/buku dari banyak sumber (Arab maupun berhuruf Latin, mis. Indonesia/Jawa/Inggris; Pegon/Jawi tampil kanan ke kiri): .txt/.docx ekspor Syamilah, .docx/.txt/.html/.epub dengan penanda halaman, PDF berlapis teks, JSON halaman,
 // atau berkas tanpa penanda sama sekali (halaman dibagi otomatis dan ditandai virtual). Admin saja. Berkas diparse di perangkat; yang dikirim ke server hanya
@@ -155,14 +156,26 @@ export default function KitabImpor({ Btn, ErrorBox, callApi, apiErr, toast }) {
     kendaliUnggahRef.current = {};
     setUnggahStatus({ id: kitabId, teks: 'Mengunggah PDF ke Cloudinary...', persen: 0, galat: false });
     try {
+      // PDF di atas 10 MB dikompres dulu di peramban (halaman dijadikan gambar; jumlah dan urutan halaman tetap). Berkas di perangkat tidak diubah.
+      let kirim = file; let dikompres = null;
+      if (perluKompres(file.size)) {
+        const kd = kendaliUnggahRef.current; kd.batal = () => { kd.dihentikan = true; };
+        setUnggahStatus({ id: kitabId, teks: `Mengompres PDF ${mb(file.size)} MB agar muat 10 MB (beberapa menit untuk kitab tebal; jangan tutup halaman)...`, persen: 0, galat: false });
+        dikompres = await kompresPdf(file, {
+          batal: () => !!kd.dihentikan,
+          onProgres: (p) => setUnggahStatus((x) => (x ? { ...x, teks: p.tahap === 'perkiraan' ? `Memilih mutu kompresi untuk PDF ${mb(file.size)} MB...` : `Mengompres PDF ${mb(file.size)} MB (halaman demi halaman)...`, persen: p.tahap === 'perkiraan' ? 0 : p.persen } : x)),
+        });
+        kirim = dikompres.berkas; kendaliUnggahRef.current = {};
+        setUnggahStatus({ id: kitabId, teks: `Mengunggah PDF ke Cloudinary (${mb(kirim.size)} MB)...`, persen: 0, galat: false });
+      }
       const h = await unggahPdf({
-        cloudName: cfgCld.cloudName, uploadPreset: cfgCld.uploadPreset, folder: cfgCld.folder, berkas: file, kendali: kendaliUnggahRef.current,
+        cloudName: cfgCld.cloudName, uploadPreset: cfgCld.uploadPreset, folder: cfgCld.folder, berkas: kirim, kendali: kendaliUnggahRef.current,
         publicId: `${kitabId}${seqAwal ? `-${seqAwal}` : ''}-${Date.now().toString(36)}`,
         onProgres: (p) => setUnggahStatus((x) => (x ? { ...x, persen: p.total ? Math.round((p.terkirim / p.total) * 100) : 0 } : x)),
       });
       setUnggahStatus((x) => (x ? { ...x, teks: 'Menautkan PDF ke kitab...', persen: 100 } : x));
       await callApi('/api/kitab', { aksi: 'impor-berkas', kitabId, berkas: susunBagian({ hasilUnggah: h, nama: file.name, seqAwal, jumlahSeq: Math.max(1, jumlahSeq), halPdfAwal, lanjutan, perkiraan }) });
-      setUnggahStatus(null); toast(`PDF asli tersimpan di Cloudinary (${mb(h.bytes)} MB).`);
+      setUnggahStatus(null); toast(dikompres ? `PDF asli tersimpan di Cloudinary: dikompres dari ${mb(dikompres.asal)} MB menjadi ${mb(h.bytes)} MB (lebar halaman ${dikompres.lebar} px).` : `PDF asli tersimpan di Cloudinary (${mb(h.bytes)} MB).`);
       await muatDaftar({ segarkan: true });
       return true;
     } catch (e) {
@@ -175,7 +188,7 @@ export default function KitabImpor({ Btn, ErrorBox, callApi, apiErr, toast }) {
   const pilihPdfUntukKitab = async (k, e) => {
     const f = e.target.files && e.target.files[0]; e.target.value = '';
     if (!f) return;
-    try { periksaBerkasPdf(f); } catch (er) { toast(er.message); return; }
+    try { periksaBerkasPdf(f, { batas: MAKS_BYTE_ASAL }); } catch (er) { toast(er.message.replace(/Kompres PDF-nya, atau pecah/, 'Pecah')); return; }
     let seqAwal = 0;
     if ((k.jumlahJuz || 1) > 1) {
       const aw = window.prompt('Kitab ini berjilid. Berapa halaman (urutan) kitab yang mendahului PDF ini?\n0 = PDF ini jilid pertama / memuat kitab dari awal. Untuk jilid kedua yang menyambung 400 halaman sebelumnya, isi 400.', '0');
@@ -200,7 +213,7 @@ export default function KitabImpor({ Btn, ErrorBox, callApi, apiErr, toast }) {
 
   const impor = async () => {
     const dariBerkas = berkasRef.current; // diambil sekarang: setelah impor, layar direset
-    const pakaiPdf = cloudSiap && simpanPdf && !!dariBerkas && /\.pdf$/i.test(dariBerkas.name) && dariBerkas.size <= BATAS_BYTE_GRATIS;
+    const pakaiPdf = cloudSiap && simpanPdf && !!dariBerkas && /\.pdf$/i.test(dariBerkas.name) && dariBerkas.size <= MAKS_BYTE_ASAL;
     const seqAwalPdf = isian.tambah ? (((daftar || []).find((x) => x.id === isian.kitabId) || {}).jumlahHalaman || 0) : 0; // jilid tambahan: urutannya menyambung kitab yang ada
     const jumlahSeqPdf = hasil.halaman.length; const lanjutanPdf = lanjutanDariHalaman(hasil.halaman).map((q) => q + seqAwalPdf); const kitabIdPdf = isian.kitabId;
     batalRef.current = false; setErrImpor(null); setProgres({ tahap: 'mulai', tertulis: 0, total: hasil.halaman.length });
@@ -436,8 +449,8 @@ export default function KitabImpor({ Btn, ErrorBox, callApi, apiErr, toast }) {
               <div className="rounded-xl border border-line px-4 py-3 text-sm">
                 {!cfgCld ? <p className="text-mute">Memeriksa pengaturan Cloudinary...</p>
                   : !cfgCld.siap ? <p className="text-mute">PDF aslinya tidak akan disimpan: Cloudinary belum diatur (isi CLOUDINARY_CLOUD_NAME dan CLOUDINARY_UPLOAD_PRESET di Vercel; lihat docs/CLOUDINARY.md). Teks kitab tetap diimpor.</p>
-                  : berkasRef.current.size > BATAS_BYTE_GRATIS ? <p role="alert" className="text-warn">PDF ini {mb(berkasRef.current.size)} MB, melebihi batas 10 MB paket gratis Cloudinary, jadi PDF aslinya tidak akan disimpan (teks kitab tetap diimpor). Kompres PDF-nya, atau pecah per jilid lalu impor tiap jilid dengan "tambah jilid".</p>
-                  : <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={simpanPdf} onChange={(e) => setSimpanPdf(e.target.checked)} /><span>Simpan juga PDF aslinya ({mb(berkasRef.current.size)} MB) ke Cloudinary, supaya pembaca kitab bisa membuka halaman PDF asli. Diunggah setelah impor teks selesai; bila gagal, kitab tetap siap dan PDF bisa diunggah lagi dari daftar kitab.</span></label>}
+                  : berkasRef.current.size > MAKS_BYTE_ASAL ? <p role="alert" className="text-warn">PDF ini {mb(berkasRef.current.size)} MB, terlalu besar untuk dikompres di peramban (maksimal {mb(MAKS_BYTE_ASAL)} MB), jadi PDF aslinya tidak akan disimpan (teks kitab tetap diimpor). Pecah per jilid lalu impor tiap jilid dengan "tambah jilid".</p>
+                  : <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={simpanPdf} onChange={(e) => setSimpanPdf(e.target.checked)} /><span>Simpan juga PDF aslinya ({mb(berkasRef.current.size)} MB) ke Cloudinary, supaya pembaca kitab bisa membuka halaman PDF asli. Diunggah setelah impor teks selesai; bila gagal, kitab tetap siap dan PDF bisa diunggah lagi dari daftar kitab.{perluKompres(berkasRef.current.size) && <b className="block text-warn"> Melebihi batas 10 MB: PDF akan dikompres otomatis dulu di peramban (halaman dijadikan gambar, teks di dalam PDF hasil tidak bisa diseleksi; teks kitab di aplikasi tetap utuh). Butuh beberapa menit untuk kitab tebal.</b>}</span></label>}
               </div>)}
             {progres && progres.tahap !== 'gagal' && (
               <div role="status" className="space-y-1">
