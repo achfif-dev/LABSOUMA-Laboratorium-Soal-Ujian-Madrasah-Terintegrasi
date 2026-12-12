@@ -15,6 +15,8 @@ import AlatTeksKitab from './AlatTeksKitab.jsx';
 import { bersihkanPilihan, kirimanDariCakupan, susunCakupan, urutanDariSimpul } from './lib/pilihanBaca.js';
 import { adaTanda, tambahTanda, hapusTanda, usulHal, awalDi } from './lib/batasCetak.js';
 import { urlBukaPdf, urlGambarHalaman } from './lib/cloudinary.js';
+import { persenKursor, kursorDariPosisi } from './lib/gesek.js';
+import useGesekHalaman from './useGesekHalaman.js';
 
 // Pembaca kitab penuh: dipakai untuk MEMBACA saja, tanpa membuat soal. Layar lebar (menutupi seluruh jendela), huruf Arab besar yang bisa diatur,
 // daftar isi yang bisa dicari, lompat ke nomor cetak, dan penyorotan rentang halaman yang dirujuk soal (tautan balik dari Bank Soal/Review).
@@ -29,6 +31,8 @@ import { urlBukaPdf, urlGambarHalaman } from './lib/cloudinary.js';
 // `bisaAdmin` hanya mengatur tampilan pilihan khusus admin di sana (server memeriksa peran sendiri).
 // Alat AI (web/AlatTeksKitab.jsx, tombol "Alat AI"): terjemah, analisis, ekstrak fakta, dan kirim ke Penyusunan Soal atas teks yang diblok di halaman (atau seluruh halaman yang tampil bila tidak ada blok).
 // Blok disimpan di state (selectionchange) supaya tidak hilang saat tombol diketuk (di HP, mengetuk tombol meruntuhkan blok). Tampil hanya bila `onKirimSoal` diberikan; `konteksSoal` = { tingkat, mapel, bentuk, level } dari form Penyusunan Soal; `katalog` = kitab di Konfigurasi.
+// Pindah halaman: tombol Sebelumnya/Berikutnya, panah papan ketik, seret garis posisi baca (lepas = pindah; ketuk garis = lompat), dan di layar sentuh geser halaman ke samping
+// seperti membuka lembaran (web/useGesekHalaman.js; aturan murni di web/lib/gesek.js; arah mengikuti kitab: Arab, jari ke kanan = halaman berikutnya).
 // Prop yang sama menampilkan "Sunting daftar isi" / "Buat daftar isi" di tab Daftar isi (web/DaftarIsiEditor.jsx; server src/kitabIsi.js).
 export default function PembacaKitab({ Btn, ErrorBox, callApi, apiErr, awal = null, onPosisi = () => {}, bisaKoreksi = false, bisaAdmin = false, tabAktif = true, onKirimSoal = null, konteksSoal = {}, formTerisi = false, katalog = [] }) {
   const pem = useMemo(() => buatPemuat((b) => callApi('/api/kitab', b), SIMPANAN), []);
@@ -68,6 +72,9 @@ export default function PembacaKitab({ Btn, ErrorBox, callApi, apiErr, awal = nu
   const urutCari = useRef(0);
   const cariRef = useRef(null);
   const areaRef = useRef(null);
+  const barRef = useRef(null);
+  const seretRef = useRef(false);                       // true = jari/mouse sedang menyeret garis posisi baca
+  const [pratinjau, setPratinjau] = useState(null);       // urutan yang ditunjuk selama garis diseret (halaman baru dibuka saat dilepas, bukan tiap geseran)
   const gagal = (e) => { const x = apiErr(e); if (x) setErr(x); };
   // Semua perpindahan halaman lewat sini: koreksi yang belum disimpan tidak hilang diam-diam (ada konfirmasi), dan penyunting ditutup saat halaman berganti.
   const BUANG = 'Perubahan teks belum disimpan. Tinggalkan halaman ini dan buang perubahan?';
@@ -159,6 +166,22 @@ export default function PembacaKitab({ Btn, ErrorBox, callApi, apiErr, awal = nu
     } catch (e) { gagal(e); }
   };
   const geser = useCallback((d) => { setInfo(''); setSorot((s) => s); setKursor((k) => kursorSah(k + d * jumlah, total, jumlah)); }, [total, jumlah]);
+  const gesek = useGesekHalaman({ areaRef, aktif: tabAktif && !!kitabId && sunting === null && !batas && !nomorBuka, arab, bisaMaju: kursor + jumlah - 1 < total, bisaMundur: kursor > 1, geser });
+  useEffect(() => { gesek.selesaiMuat(); }, [halaman]); // lembaran baru masuk setelah halaman berikutnya tampil
+  // Garis posisi baca bisa diseret: pratinjau selama menyeret, buka halaman saat dilepas (satu pemuatan, bukan ratusan).
+  const dariTitik = (e) => { const r = barRef.current.getBoundingClientRect(); return kursorDariPosisi(e.clientX, r.left, r.width, total, jumlah); };
+  const barMulai = (e) => {
+    if (!total || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* tanpa tangkapan: tetap jalan selama pointer di atas garis */ }
+    seretRef.current = true; setPratinjau(dariTitik(e));
+  };
+  const barGerak = (e) => { if (seretRef.current) setPratinjau(dariTitik(e)); };
+  const barLepas = (e) => {
+    if (!seretRef.current) return;
+    seretRef.current = false; const n = dariTitik(e); setPratinjau(null);
+    if (n !== kursorRef.current) { setInfo(''); setKursor(n); }
+  };
+  const barBatal = () => { seretRef.current = false; setPratinjau(null); };
   const bisaPisah = kitab && kitab.bentukMatn === 'pemisah-tatwil' && halaman.some((p) => p.batasMatn !== null);
   const bagian = bisaPisah ? pref.bagian : 'semua';
 
@@ -414,7 +437,7 @@ export default function PembacaKitab({ Btn, ErrorBox, callApi, apiErr, awal = nu
             )}
           </aside>)}
 
-        <section ref={areaRef} aria-label="Isi kitab" aria-busy={busy} className={`min-h-0 min-w-0 rounded-2xl border border-line bg-surface ${lebarLayar ? 'overflow-auto' : ''}`}>
+        <section ref={areaRef} aria-label="Isi kitab" aria-busy={busy} style={{ touchAction: 'pan-y pinch-zoom' }} className={`min-h-0 min-w-0 rounded-2xl border border-line bg-surface ${lebarLayar ? 'overflow-auto' : ''}`}>
           {kitab && (
             <div className="flex flex-wrap items-baseline gap-x-3 border-b border-line px-3 py-1.5 sm:px-4 sm:py-2">
               <span {...tk('text-base sm:text-lg')}>{kitab.judul}</span>
@@ -432,7 +455,7 @@ export default function PembacaKitab({ Btn, ErrorBox, callApi, apiErr, awal = nu
             </div>)}
           {!halaman.length && (busy || !isi) && <p className="flex items-center gap-2 p-6 text-sm text-mute"><Loader2 size={16} className="spin" />Memuat halaman...</p>}
           {halaman.length > 0 && (
-            <div dir={arab ? 'rtl' : 'ltr'} className={`mx-auto flex gap-4 px-1.5 py-3 sm:px-4 sm:py-5 ${jumlah === 2 ? 'max-w-none flex-col xl:flex-row' : lebar.kelas}`}>
+            <div data-gesek-isi dir={arab ? 'rtl' : 'ltr'} className={`mx-auto flex gap-4 px-1.5 py-3 sm:px-4 sm:py-5 ${jumlah === 2 ? 'max-w-none flex-col xl:flex-row' : lebar.kelas}`}>
               {halaman.map((p) => {
                 const disorot = sorot && p.seq >= sorot.dari && p.seq <= sorot.sampai;
                 const teks = gabungBait(bagianTeks(p, bagian));
@@ -485,9 +508,15 @@ export default function PembacaKitab({ Btn, ErrorBox, callApi, apiErr, awal = nu
       <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface px-2 py-1.5 shadow-sm sm:px-3 sm:py-2">
         <Btn kind="ghost" className="!px-3 !py-1.5 !text-xs" onClick={() => geser(-1)} disabled={busy || kursor <= 1} aria-label="Halaman sebelumnya" aria-keyshortcuts={arab ? 'ArrowRight' : 'ArrowLeft'} title={arab ? 'Halaman sebelumnya (→)' : 'Halaman sebelumnya (←)'}>{arab ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}<span className="hidden sm:inline">Sebelumnya</span></Btn>
         <div className="min-w-0 flex-1">
-          <div className="h-1.5 overflow-hidden rounded-full bg-soft" role="progressbar" aria-valuemin={1} aria-valuemax={total || 1} aria-valuenow={kursor} aria-label="Posisi baca">
-            <div className="h-full bg-brand transition-all" style={{ width: `${total ? Math.round((kursor / total) * 100) : 0}%` }} /></div>
-          <p className="mt-1 text-center text-xs text-mute">{halaman.length ? <>Hal. <b className="text-ink">{halaman.length > 1 ? `${halaman[0].hal}–${halaman[halaman.length - 1].hal}` : halaman[0].hal}</b> · urutan {kursor}/{total}</> : `Urutan ${kursor}/${total}`}{info ? ` · ${info}` : ''}</p>
+          {(() => { const pos = pratinjau ?? kursor; const pct = persenKursor(pos, total); return (
+            <div ref={barRef} role="slider" tabIndex={total ? 0 : -1} aria-label="Posisi baca: seret untuk pindah halaman" aria-disabled={!total} aria-valuemin={1} aria-valuemax={total || 1} aria-valuenow={pos} aria-valuetext={`Urutan ${pos} dari ${total}`}
+              onPointerDown={barMulai} onPointerMove={barGerak} onPointerUp={barLepas} onPointerCancel={barBatal}
+              onKeyDown={(e) => { if (e.key === 'Home') { e.preventDefault(); setInfo(''); setKursor(1); } else if (e.key === 'End') { e.preventDefault(); setInfo(''); setKursor(kursorSah(total, total, jumlah)); } }}
+              style={{ touchAction: 'none' }} className={`relative -my-2 select-none rounded-full py-3 outline-none focus-visible:ring-2 focus-visible:ring-brand ${total ? 'cursor-pointer' : ''}`}>
+              <div className="h-1.5 overflow-hidden rounded-full bg-soft"><div className={`h-full bg-brand ${pratinjau === null ? 'transition-all' : ''}`} style={{ width: `${pct}%` }} /></div>
+              <span aria-hidden="true" className={`pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full border-2 border-surface bg-brand shadow ${pratinjau === null ? 'transition-all' : 'scale-125'}`} style={{ left: `calc(${pct}% - ${(pct * 0.16).toFixed(2)}px)` }} />
+            </div>); })()}
+          <p className="mt-1 text-center text-xs text-mute">{pratinjau !== null ? <>Lepas untuk membuka urutan <b className="text-ink">{pratinjau}</b>/{total}</> : halaman.length ? <>Hal. <b className="text-ink">{halaman.length > 1 ? `${halaman[0].hal}–${halaman[halaman.length - 1].hal}` : halaman[0].hal}</b> · urutan {kursor}/{total}</> : `Urutan ${kursor}/${total}`}{info ? ` · ${info}` : ''}</p>
         </div>
         <Btn kind="ghost" className="!px-3 !py-1.5 !text-xs" onClick={() => geser(1)} disabled={busy || kursor + jumlah - 1 >= total} aria-keyshortcuts={arab ? 'ArrowLeft' : 'ArrowRight'} aria-label="Halaman berikutnya" title={arab ? 'Halaman berikutnya (←, arah baca Arab)' : 'Halaman berikutnya (→)'}><span className="hidden sm:inline">Berikutnya</span>{arab ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}</Btn>
       </div>
