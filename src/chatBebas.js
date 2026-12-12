@@ -51,7 +51,7 @@ async function panggilWeb(client, user) {
   const pangkal = { model: getModel(), max_tokens: 3000, system: SYS_WEB, messages: [{ role: 'user', content: user }] };
   let msg;
   try {
-    if (provider() === 'gemini') msg = await client.messages.create({ ...pangkal, cariWeb: true });
+    if (provider() !== 'anthropic') msg = await client.messages.create({ ...pangkal, cariWeb: true }); // OpenAI dan Gemini: pencarian bawaan penyedia lewat adapter
     else {
       msg = await client.messages.create({ ...pangkal, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5 }] });
       if (msg && msg.stop_reason === 'pause_turn') { // penelusuran panjang dijeda penyedia: lanjutkan sekali
@@ -64,7 +64,7 @@ async function panggilWeb(client, user) {
   const isi = Array.isArray(msg.content) ? msg.content : [];
   const teks = isi.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
   let sumber = Array.isArray(msg.sumber) ? msg.sumber : []; let kueri = Array.isArray(msg.kueri) ? msg.kueri : [];
-  if (provider() !== 'gemini') { // Claude: hasil pencarian ada di blok web_search_tool_result, kueri di server_tool_use
+  if (provider() === 'anthropic') { // Claude: hasil pencarian ada di blok web_search_tool_result, kueri di server_tool_use
     sumber = isi.filter((b) => b.type === 'web_search_tool_result' && Array.isArray(b.content)).flatMap((b) => b.content.filter((r) => r && r.type === 'web_search_result').map((r) => ({ url: r.url, title: r.title })));
     kueri = isi.filter((b) => b.type === 'server_tool_use' && b.input && b.input.query).map((b) => String(b.input.query));
   }

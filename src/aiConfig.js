@@ -2,13 +2,13 @@
 // Disimpan di Firestore config/ai (hanya Admin SDK yang bisa mengakses; aturan Firestore menolak klien).
 // Kunci API dienkripsi dan TIDAK pernah dikirim ke browser: hanya 4 karakter terakhir yang ditampilkan.
 // Urutan prioritas: pengaturan admin -> environment variable -> bawaan kode.
-import { ApiError, setRuntimeAi, toApiError, createClientFor, DEFAULT_MODELS, MODEL_PRESETS } from './soalService.js';
+import { ApiError, setRuntimeAi, toApiError, createClientFor, DEFAULT_MODELS, MODEL_PRESETS, AI_PROVIDERS, ENV_KEY_AI, defaultProvider } from './soalService.js';
 import { masterKey, encryptSecret, decryptSecret } from './secrets.js';
 import { firestoreAdmin } from './platform.js';
 import { siapkanRiwayat, pangkasRiwayat, bacaRiwayat, bandingkan, dataDariDoc } from './configBackup.js';
 
-export const PROVIDERS = ['gemini', 'anthropic'];
-const ENV_KEY = { gemini: 'GEMINI_API_KEY', anthropic: 'ANTHROPIC_API_KEY' };
+export const PROVIDERS = AI_PROVIDERS;
+const ENV_KEY = ENV_KEY_AI;
 const DOC = 'config/ai';
 const TTL_MS = 60_000;
 
@@ -20,8 +20,9 @@ const envKeyFor = (p, env) => String(env[ENV_KEY[p]] || '').trim();
 /** Logika murni: gabungkan dokumen konfigurasi dan environment menjadi pengaturan aktif. */
 export function resolveAi(doc, env = process.env, key = null) {
   const d = doc || {};
-  const p = PROVIDERS.includes(d.provider) ? d.provider : (PROVIDERS.includes(String(env.AI_PROVIDER || 'gemini').trim().toLowerCase()) ? String(env.AI_PROVIDER || 'gemini').trim().toLowerCase() : 'gemini');
-  const envModel = p === String(env.AI_PROVIDER || 'gemini').trim().toLowerCase() ? env.AI_MODEL : '';
+  const envP = defaultProvider(env);
+  const p = PROVIDERS.includes(d.provider) ? d.provider : (PROVIDERS.includes(envP) ? envP : 'gemini');
+  const envModel = p === envP ? env.AI_MODEL : '';
   const model = (d.models && d.models[p]) || envModel || DEFAULT_MODELS[p];
   let apiKey = ''; let sumberKunci = null; let peringatan = '';
   const enc = d.keys && d.keys[p] && d.keys[p].enc;
@@ -66,7 +67,7 @@ export async function statusAi() {
     };
   }
   return {
-    provider: aktif.provider, models: { gemini: (doc.models && doc.models.gemini) || '', anthropic: (doc.models && doc.models.anthropic) || '' },
+    provider: aktif.provider, models: Object.fromEntries(PROVIDERS.map((p) => [p, (doc.models && doc.models[p]) || ''])),
     modelBawaan: DEFAULT_MODELS, modelPilihan: MODEL_PRESETS, kunci,
     enkripsi: { sumber: String(process.env.CONFIG_ENCRYPTION_KEY || '').trim() ? 'env' : 'turunan' },
     aktif: { provider: aktif.provider, model: aktif.model, sumberKunci: aktif.sumberKunci, peringatan: aktif.peringatan },
@@ -80,7 +81,7 @@ export function validateConfigInput(b) {
   if (!b || typeof b !== 'object') throw new ApiError(400, 'BAD_REQUEST', 'Isi permintaan tidak valid.');
   const out = { models: {}, keys: {}, hapus: [] };
   if (b.provider !== undefined) {
-    if (!PROVIDERS.includes(b.provider)) throw new ApiError(422, 'CONFIG_INVALID', 'Penyedia harus gemini atau anthropic.');
+    if (!PROVIDERS.includes(b.provider)) throw new ApiError(422, 'CONFIG_INVALID', 'Penyedia harus openai, gemini, atau anthropic.');
     out.provider = b.provider;
   }
   for (const p of PROVIDERS) {
@@ -159,7 +160,7 @@ export async function lihatAi(id) {
 /* ------------------------------------------------------------ Uji koneksi */
 
 const UJI_MS = 40_000;
-const NAMA = { gemini: 'Google Gemini', anthropic: 'Anthropic Claude' };
+const NAMA = { openai: 'OpenAI', gemini: 'Google Gemini', anthropic: 'Anthropic Claude' };
 const TOOL_PING = { name: 'ping', description: 'Uji koneksi.', input_schema: { type: 'object', additionalProperties: false, required: ['ok'], properties: { ok: { type: 'boolean' } } } };
 
 /**
@@ -179,7 +180,7 @@ export async function siapkanUji(body = {}, { baca = bacaDoc, env = process.env 
   if (inp.keys[aktif.provider]) { apiKey = inp.keys[aktif.provider]; sumberKunci = 'draf'; }
   const catatan = [];
   if (galatBaca) {
-    if (!apiKey) throw new ApiError(500, 'CONFIG_READ_FAILED', `Pengaturan AI di Firestore tidak bisa dibaca (${galatBaca}), dan environment variable juga tidak berisi kunci ${NAMA[aktif.provider]}. Periksa FIREBASE_SERVICE_ACCOUNT dan Cloud Firestore API, atau isi GEMINI_API_KEY/ANTHROPIC_API_KEY di Vercel.`);
+    if (!apiKey) throw new ApiError(500, 'CONFIG_READ_FAILED', `Pengaturan AI di Firestore tidak bisa dibaca (${galatBaca}), dan environment variable juga tidak berisi kunci ${NAMA[aktif.provider]}. Periksa FIREBASE_SERVICE_ACCOUNT dan Cloud Firestore API, atau isi OPENAI_API_KEY (atau GEMINI_API_KEY/ANTHROPIC_API_KEY) di Vercel.`);
     catatan.push(`Pengaturan tersimpan tidak bisa dibaca (${galatBaca}); uji memakai environment variable.`);
   }
   if (!apiKey) {
@@ -201,6 +202,7 @@ export function diagnosaUji(e, r) {
   const retryAfter = Number.isFinite(ra) && ra > 0 ? Math.ceil(ra) : undefined;
   if (status === 401 || status === 403) return new ApiError(502, 'AI_TEST_KEY', `${nama} menolak kunci API. Periksa salinan kunci (tanpa spasi), pastikan belum dicabut, dan API-nya aktif di proyek kunci itu.${rinci}`);
   if (status === 404) return new ApiError(502, 'AI_MODEL_NOT_FOUND', `Model "${r.model}" tidak ditemukan di ${nama} atau belum boleh dipakai kunci ini. Pilih salah satu tombol model di bawah atau ketik nama model yang benar.${rinci}`);
+  if (status === 429 && e && e.code === 'insufficient_quota') return new ApiError(502, 'AI_QUOTA_HABIS', `Akun ${nama} kehabisan kredit atau melewati batas pengeluaran. Isi saldo/atur billing di platform.openai.com lalu coba lagi.${rinci}`);
   if (status === 429) return new ApiError(429, 'RATE_LIMIT', `${nama} membatasi permintaan: kuota atau laju kunci ini tercapai. Tunggu lalu coba lagi, atau cek kuota di konsol penyedia.${rinci}`, { retryAfter: retryAfter ?? 30 });
   if (status === 400) return new ApiError(502, 'AI_TEST_REJECTED', `${nama} menolak permintaan uji. Biasanya nama model salah untuk jenis kunci ini.${rinci}`);
   if (status === 529 || (status >= 500 && status < 600)) return new ApiError(503, 'AI_OVERLOADED', `${nama} sedang bermasalah atau sibuk. Coba lagi sebentar lagi.${rinci}`, { retryAfter: retryAfter ?? 15 });

@@ -1,4 +1,4 @@
-# LABSOUMA: Laboratorium Soal Ujian Madrasah Terintegrasi (Vercel + Firebase Spark + Gemini gratis + Claude Ai (Wajib Tautkan Kredit/ Debit Card dan Deposit Min 5$))
+# LABSOUMA: Laboratorium Soal Ujian Madrasah Terintegrasi (Vercel + Firebase Spark + Gemini gratis (bawaan; bisa diganti OpenAI atau Claude) + Claude Ai (Wajib Tautkan Kredit/ Debit Card dan Deposit Min 5$))
 
 Susunan tanpa kartu kredit:
 
@@ -7,7 +7,7 @@ Susunan tanpa kartu kredit:
 | Halaman dan API (`/api/*`) | Vercel Hobby | gratis, khusus pemakaian personal non-komersial |
 | Login Google | Firebase Authentication (paket Spark) | gratis |
 | Bank soal bersama dan peran pengguna | Cloud Firestore (paket Spark) | gratis dalam kuota harian |
-| AI (soal, terjemah, analisis, telaah) | Gemini API tier gratis (bisa diganti Claude) | gratis, dengan batas |
+| AI (soal, terjemah, analisis, telaah) | Gemini API tier gratis (bisa diganti OpenAI atau Claude) | gratis, dengan batas (OpenAI/Claude: berbayar per pemakaian) |
 
 Cloud Functions tidak dipakai karena butuh paket Blaze. Server hanya **satu fungsi Vercel** (`api/gateway.js`) yang meneruskan `/api/<nama>` ke handler di `src/rute/`.
 
@@ -24,7 +24,7 @@ Ringkasan keadaan kode di `main` (commit `b901c85`); riwayat tiap audit dan peru
 - **Bank Soal Manual (Word):** unggah naskah .docx format Dauri (parser `web/lib/soalDocx.js`), kisi-kisi tiga keluaran (umum, lembar fokus belajar, rinci untuk guru), naskah asli disimpan di `soalLuar/{id}/berkas/*`, dan ikut Backup Drive. Koleksi `soalLuar` sengaja terpisah dari `soal` agar tidak memalsukan jejak persetujuan.
 - **Alur editor bertahap** (1 sampai 3 editor) dan filter penyusun; persetujuan hanya lewat server dengan gerbang kutipan, uji buta, dan sumber.
 - **Pegonizer**: mesin aturan al-Qolam '24 di browser, bantuan AI, kamus bersama di Firestore, ekspor Soal Pegon dan Naskah Ujian IMDA.
-- **Admin**: konfigurasi aplikasi dengan cadangan dan riwayat, pengaturan AI (Gemini atau Claude), pengguna dan peran (termasuk tahap editor), dasbor kuota, backup dan arsip ke Google Drive, impor Excel.
+- **Admin**: konfigurasi aplikasi dengan cadangan dan riwayat, pengaturan AI (OpenAI, Gemini, atau Claude), pengguna dan peran (termasuk tahap editor), dasbor kuota, backup dan arsip ke Google Drive, impor Excel.
 - **Peran Ustadz**: alat bantu pribadi, soal disimpan hanya di perangkat.
 - **Hemat kuota Firestore (18 Nov):** cache peran per instance (`ROLE_CACHE_SECONDS`, bawaan 60 detik), cache dasbor dan riwayat konfigurasi, halaman muat lebih kecil, dan galat jelas 503 saat kuota habis (rincian di `docs/AUDIT-KUOTA-FIRESTORE-2026-11-18.md`).
 
@@ -71,7 +71,13 @@ Ustadz hanya mendapat enam sub-tab: Penyusunan, Soal Saya, Export, Fokus & Kisi-
    - Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("nama-file.json"))`
    Hasilnya untuk `FIREBASE_SERVICE_ACCOUNT`. File ini **rahasia penuh** atas proyek Firebase Anda: jangan masukkan ke Git atau kirim lewat chat, dan hapus file JSON dari komputer setelah dipakai.
 
-### 2. Kunci Gemini (gratis)
+### 2. Kunci OpenAI (opsional, bila memakai OpenAI)
+1. Buka https://platform.openai.com/api-keys, masuk, lalu **Create new secret key**. Salin kuncinya (hanya tampil sekali). Ini nilai untuk `OPENAI_API_KEY`.
+2. Atur `AI_PROVIDER=openai` agar OpenAI dipakai. Aktifkan billing dan isi saldo di **Settings > Billing**; tanpa saldo, panggilan ditolak (pesan "kredit atau kuota akun penyedia AI sudah habis"). Pasang **batas pengeluaran bulanan** di akun OpenAI.
+3. Kunci ini **rahasia**: isi hanya di Vercel (Environment Variables) atau menu Pengaturan AI, jangan di Git atau chat. Bila pernah terkirim di chat, cabut dan buat ulang.
+4. Model bawaan `gpt-6.2-sol`; ganti lewat `AI_MODEL` atau tombol model di Pengaturan AI. Aplikasi memanggil Responses API dengan `store: false` (soal dan teks kitab tidak disimpan di sisi OpenAI).
+
+### 2b. Kunci Gemini (gratis, bawaan)
 1. Buka https://aistudio.google.com/apikey dan masuk dengan akun Google.
 2. Klik **Create API key**, salin kuncinya. Ini nilai untuk `GEMINI_API_KEY`.
 3. Sebaiknya batasi kunci hanya untuk Gemini API: pada kunci itu pilih **Add restrictions > Restrict to Gemini API only**.
@@ -96,7 +102,7 @@ Pastikan `git status` tidak menampilkan `.env` atau file kunci JSON. Repositori 
    |---|---|
    | `FIREBASE_WEB_CONFIG` | JSON satu baris dari langkah 1.5 |
    | `FIREBASE_SERVICE_ACCOUNT` | base64 dari langkah 1.6 |
-   | `GEMINI_API_KEY` | kunci dari langkah 2 |
+   | `OPENAI_API_KEY` | kunci dari langkah 2 (atau `GEMINI_API_KEY` bila memakai Gemini; atur `AI_PROVIDER`) |
    | `ADMIN_EMAILS` | email Google Anda (admin pertama), pisahkan dengan koma bila lebih dari satu |
 
    Opsional: `ALLOWED_EMAIL_DOMAIN`, `AI_MODEL`, `LIMIT_*` (termasuk `LIMIT_OCR_PER_MINUTE` 20 dan `LIMIT_OCR_PER_DAY` 1500 untuk OCR PDF pindai Arab, Latin, atau Pegon saat impor kitab; lihat `docs/RIWAYAT-AUDIT-DAN-PERUBAHAN.md` bagian 11).
@@ -155,7 +161,7 @@ Untuk guru yang ingin membuat soal latihan bagi muridnya sendiri tanpa melewati 
 
 ## Pengaturan AI dari aplikasi (admin)
 
-Admin bisa mengganti penyedia (Gemini atau Claude), model, dan kunci API lewat tab **Pengaturan AI** tanpa mengubah
+Admin bisa mengganti penyedia (OpenAI, Gemini, atau Claude), model, dan kunci API lewat tab **Pengaturan AI** tanpa mengubah
 environment variable atau redeploy. Pengaturan ini menimpa environment variable; bila kosong, aplikasi memakai
 environment variable seperti sebelumnya.
 
@@ -229,6 +235,7 @@ Bila **semua** admin terkunci (mis. peran dinonaktifkan keliru), pulihkan lewat 
 
 ## Mengganti penyedia AI lewat environment variable
 
+- OpenAI: `AI_PROVIDER=openai`, `OPENAI_API_KEY=...`, model bawaan `gpt-6.2-sol`. Pilihan di tab Pengaturan AI: `gpt-6.2-sol` (bawaan), `gpt-6.2-astra` (paling cermat, lebih mahal), `gpt-6.1-terra` dan `gpt-6-luna` (lebih hemat; uji mutu dulu). Nama model lain tetap bisa diketik. `OPENAI_REASONING_EFFORT` (`low` bawaan, `medium`, `high`, `off`) mengatur upaya bernalar; `OPENAI_BASE_URL` (https) untuk gerbang yang kompatibel. Bila `AI_PROVIDER` kosong, dipakai `gemini`.
 - Gemini (bawaan): `AI_PROVIDER=gemini`, `GEMINI_API_KEY=...`, model bawaan `gemini-3.8-flash`.
 - Pilihan model Gemini di tab Pengaturan AI: `gemini-3.8-flash` (bawaan), `gemini-3.5-flash-lite` (lebih hemat, uji mutu dulu), dan `gemini-3.1-pro-preview` (paling cermat; preview, berbayar sejak panggilan pertama). Model lama seperti `gemini-2.5-flash-lite` sudah dijadwalkan pensiun, jangan dipakai.
 - Claude: `AI_PROVIDER=anthropic`, `ANTHROPIC_API_KEY=...`, model bawaan `claude-sonnet-5-5`. Memerlukan kredit API Anthropic.
@@ -244,7 +251,7 @@ Bila **semua** admin terkunci (mis. peran dinonaktifkan keliru), pulihkan lewat 
 - **`ADMIN_EMAILS`:** hanya mengangkat akun baru, atau akun yang masih `pending`. Admin yang diturunkan atau dinonaktifkan lewat aplikasi tidak diangkat lagi saat login.
 - **Enkripsi kunci AI:** isi `CONFIG_ENCRYPTION_KEY` (`openssl rand -base64 32`) agar kunci enkripsi tidak diturunkan dari kunci akun layanan. Setelah itu masukkan ulang kunci AI di Pengaturan AI.
 - **CSP:** `vercel.json` kini menegakkan `Content-Security-Policy` (bukan lagi Report-Only). Setelah deploy, uji dengan konsol terbuka: login Google, unggah ke Drive, baca PDF/Word, foto kitab. Bila ada pemblokiran sah, tambahkan host-nya ke direktif yang tepat. Bila `authDomain` Firebase memakai domain kustom, tambahkan ke `frame-src` dan `connect-src`. Untuk kembali sementara, ubah nama header menjadi `Content-Security-Policy-Report-Only`.
-- Jika kunci pernah bocor: Gemini, hapus dan buat ulang di AI Studio. Firebase, hapus kunci akun layanan di Google Cloud Console > IAM > Service Accounts > Keys dan buat baru, lalu perbarui env di Vercel dan Redeploy.
+- Jika kunci pernah bocor: OpenAI, cabut dan buat ulang di platform.openai.com/api-keys. Gemini, hapus dan buat ulang di AI Studio. Firebase, hapus kunci akun layanan di Google Cloud Console > IAM > Service Accounts > Keys dan buat baru, lalu perbarui env di Vercel dan Redeploy.
 
 ## Kontrol mutu soal AI
 
@@ -257,7 +264,7 @@ Pemeriksaan otomatis membantu editor, tidak menggantikannya. Hasilnya disimpan d
 - **Terjemahan** ditandai sebagai draf mesin yang perlu ditinjau ustadz atau guru.
 - **Tautan sumber** diisi penyusun dan tidak otomatis terikat ke teks yang disimpan; aturan Firestore hanya mensyaratkan `https://`. Editor perlu mencocokkannya.
 - **Penolakan penyedia AI:** bila penyedia memblokir teks karena kebijakan keamanan, pengguna melihat pesan khusus (bukan galat generik). Penolakan ini tetap menghitung kuota.
-- **Waktu:** satu panggilan AI dibatasi 45 detik (fungsi Vercel maksimal 60 detik). Claude tidak diulang otomatis; Gemini hanya diulang bila sisa waktu cukup.
+- **Waktu:** satu panggilan AI dibatasi 45 detik (fungsi Vercel maksimal 60 detik). Claude tidak diulang otomatis; OpenAI dan Gemini hanya diulang bila sisa waktu cukup.
 
 ### Evaluasi mutu AI (set soal emas)
 
@@ -414,8 +421,8 @@ Diisi di Vercel > Settings > Environment Variables (lihat juga `.env.example`, y
 |---|---|
 | `FIREBASE_WEB_CONFIG`, `FIREBASE_SERVICE_ACCOUNT` | konfigurasi web (publik) dan kunci server (rahasia penuh, base64) |
 | `ADMIN_EMAILS`, `ALLOWED_EMAIL_DOMAIN` | admin pertama; membatasi domain email yang boleh masuk |
-| `AI_PROVIDER`, `AI_MODEL`, `AI_VERIFY_MODEL` | penyedia (`gemini` atau `anthropic`), model, dan model penguji jawab buta |
-| `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` | kunci penyedia AI (bisa diganti dari tab Pengaturan AI) |
+| `AI_PROVIDER`, `AI_MODEL`, `AI_VERIFY_MODEL` | penyedia (`gemini` bawaan, `openai`, atau `anthropic`), model, dan model penguji jawab buta |
+| `OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` | kunci penyedia AI (bisa diganti dari tab Pengaturan AI) |
 | `CONFIG_ENCRYPTION_KEY` | kunci enkripsi 32 byte base64 untuk kunci AI tersimpan (opsional) |
 | `GOOGLE_DRIVE_CLIENT_ID` | OAuth Client ID untuk Backup Drive dan cadangan Soal Saya |
 | `KITAB_ALLOWED_HOSTS` | daftar host yang boleh diambil teks kitabnya |
@@ -475,7 +482,7 @@ web/lib/drive.js, cadanganDrive.js, ustadz.js, draft.js          cadangan Drive,
 api/gateway.js           satu-satunya fungsi Vercel; meneruskan /api/<nama> ke src/rute/
 src/rute/                12 handler: config, session, generate, assist, kitab, soal-luar, ai-config, app-config, config-backup, backup, admin-stats, drive-client
 src/platform.js, access.js, secrets.js   Firebase Admin, autentikasi, peran, batas pemakaian; enkripsi AES-256-GCM
-src/soalService.js, assistService.js, paketService.js, babService.js, cekButa.js, pegonService.js, pegonCek.js, pegonRules.js, gemini.js, aswaja.js   layanan AI: soal, terjemah, telaah, paket, bab, uji buta, Pegon, adapter Gemini, haluan Aswaja
+src/soalService.js, assistService.js, paketService.js, babService.js, cekButa.js, pegonService.js, pegonCek.js, pegonRules.js, openai.js, gemini.js, aswaja.js   layanan AI: soal, terjemah, telaah, paket, bab, uji buta, Pegon, adapter Gemini, haluan Aswaja
 src/kitabImpor.js, kitabBaca.js, kitabCari.js, kitabKoreksi.js, kitabOcr.js, kitabFetch.js, fotoKitab.js, syamilah.js, otoritas.js, telaahKitab.js, periksaRujukan.js   perpustakaan kitab di server (impor, baca, cari, koreksi, OCR, otoritas, tanya)
 src/review.js, alurSoal.js, alurEditor.js, appConfig.js, aiConfig.js, configBackup.js, backup.js, adminStats.js   review bertahap, konfigurasi, cadangan, dasbor
 firestore.rules          aturan keamanan data (soal, users, kamusPegon, kitab dan subkoleksi tertutup untuk klien, config tertutup)

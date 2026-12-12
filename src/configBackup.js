@@ -24,7 +24,7 @@ export const JENIS = {
 export const BATAS_RIWAYAT = { otomatis: 10, titik: 20, nama: 80, daftar: 100 };
 export const ALASAN = ['sebelum-simpan', 'sebelum-reset', 'sebelum-pulih', 'titik'];
 const ID_OK = /^[A-Za-z0-9_-]{1,80}$/;
-const MODEL_AI = ['gemini', 'anthropic'];
+const MODEL_AI = ['openai', 'gemini', 'anthropic'];
 const bad = (m, code = 'RIWAYAT_INVALID', status = 422) => new ApiError(status, code, m);
 const salin = (o) => JSON.parse(JSON.stringify(o));
 

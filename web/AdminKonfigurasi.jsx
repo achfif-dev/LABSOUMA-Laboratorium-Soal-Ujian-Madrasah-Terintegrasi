@@ -12,19 +12,21 @@ import { Btn, Label, Section, ErrorBox, callApi, apiErr, simpanBerkas, useDraftS
 const ImporExcel = React.lazy(() => import('./ImporExcel.jsx'));
 
 /* ---------- Pengaturan AI (admin): penyedia, model, kunci API ---------- */
-const AI_PROV = { gemini: 'Google Gemini', anthropic: 'Anthropic Claude' };
+const AI_PROV = { gemini: 'Google Gemini', openai: 'OpenAI (GPT)', anthropic: 'Anthropic Claude' };
+const AI_KEYS = Object.keys(AI_PROV);
+const kosongAi = () => Object.fromEntries(AI_KEYS.map((k) => [k, '']));
 function AiConfig({ toast }) {
   const [st, setSt] = useState(null);
   const [err, setErr] = useState(null);
   const [prov, setProv] = useState('gemini');
-  const [models, setModels] = useState({ gemini: '', anthropic: '' });
-  const [keys, setKeys] = useState({ gemini: '', anthropic: '' });
+  const [models, setModels] = useState(kosongAi());
+  const [keys, setKeys] = useState(kosongAi());
   const [busy, setBusy] = useState('');
   const [uji, setUji] = useState(null);
   // Pilihan provider dan model yang belum disimpan ikut dipulihkan. Kunci API sengaja TIDAK disimpan di browser: isi ulang bila perlu.
   const awalAi = useRef(undefined); if (awalAi.current === undefined) awalAi.current = Draft.read('aiConfig') || null;
 
-  const terapkan = (d) => { setSt(d); setProv(d.aktif.provider); setModels({ ...d.models }); setKeys({ gemini: '', anthropic: '' }); };
+  const terapkan = (d) => { setSt(d); setProv(d.aktif.provider); setModels({ ...d.models }); setKeys(kosongAi()); };
   const muat = async () => {
     try {
       terapkan(await callApi('/api/ai-config', { aksi: 'status' })); setErr(null);
@@ -32,7 +34,7 @@ function AiConfig({ toast }) {
       if (a && typeof a === 'object') {
         const m = a.models && typeof a.models === 'object' ? a.models : {};
         if (AI_PROV[a.prov]) setProv(a.prov);
-        setModels((x) => ({ gemini: typeof m.gemini === 'string' ? m.gemini.slice(0, 120) : x.gemini, anthropic: typeof m.anthropic === 'string' ? m.anthropic.slice(0, 120) : x.anthropic }));
+        setModels((x) => Object.fromEntries(AI_KEYS.map((k) => [k, typeof m[k] === 'string' ? m[k].slice(0, 120) : x[k]])));
         toast('Pilihan provider/model yang belum disimpan dipulihkan. Kunci API tidak ikut dipulihkan, isi ulang bila perlu.');
       }
     } catch (e) { setErr(apiErr(e)); }
@@ -40,7 +42,7 @@ function AiConfig({ toast }) {
   useEffect(() => { muat(); }, []);
   useEffect(() => {
     if (!st) return; // tunggu status server terbaca; sebelum itu draf lama belum boleh dihapus
-    const beda = prov !== st.aktif.provider || ['gemini', 'anthropic'].some((k) => (models[k] || '') !== (st.models[k] || ''));
+    const beda = prov !== st.aktif.provider || AI_KEYS.some((k) => (models[k] || '') !== (st.models[k] || ''));
     if (beda) Draft.save('aiConfig', { prov, models }); else Draft.remove('aiConfig');
   }, [st, prov, models]);
 
@@ -64,14 +66,14 @@ function AiConfig({ toast }) {
     try {
       const kirim = {};
       for (const k of Object.keys(AI_PROV)) if (keys[k].trim()) kirim[k] = keys[k].trim();
-      const berubah = Object.keys(kirim).length > 0 || prov !== st.aktif.provider || ['gemini', 'anthropic'].some((k) => (models[k] || '') !== (st.models[k] || ''));
+      const berubah = Object.keys(kirim).length > 0 || prov !== st.aktif.provider || AI_KEYS.some((k) => (models[k] || '') !== (st.models[k] || ''));
       // Ada isian yang belum disimpan: uji isian itu (tidak disimpan oleh server). Jika tidak, uji pengaturan tersimpan.
       setUji(await callApi('/api/ai-config', { aksi: 'uji', ...(berubah ? { draft: { provider: prov, models, keys: kirim } } : {}) }));
     } catch (e) { setErr(apiErr(e)); } finally { setBusy(''); }
   };
 
   if (!st) return err ? <ErrorBox e={err} /> : <div className="flex justify-center py-16 text-mute"><Loader2 className="spin" /></div>;
-  const dirty = Object.values(keys).some((v) => v.trim()) || prov !== st.aktif.provider || ['gemini', 'anthropic'].some((k) => (models[k] || '') !== (st.models[k] || ''));
+  const dirty = Object.values(keys).some((v) => v.trim()) || prov !== st.aktif.provider || AI_KEYS.some((k) => (models[k] || '') !== (st.models[k] || ''));
   return (
     <div className="fade-in space-y-4">
       <div className="rounded-2xl border border-line bg-surface p-4 text-sm text-mute">

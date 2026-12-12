@@ -1,4 +1,4 @@
-// Inti logika: validasi input, system prompt, panggilan AI (Gemini atau Claude), normalisasi hasil.
+// Inti logika: validasi input, system prompt, panggilan AI (OpenAI, Gemini, atau Claude), normalisasi hasil.
 // Dipakai oleh fungsi Vercel di api/ (generate.js, assist.js).
 
 import { BENTUK, bentukSah, bentukDari, adaPenanda, OPSI_BENARSALAH } from './bentuk.js';
@@ -22,11 +22,26 @@ export class ApiError extends Error {
 let runtime = null;
 export const setRuntimeAi = (r) => { runtime = r || null; };
 
-export const provider = () => String((runtime && runtime.provider) || process.env.AI_PROVIDER || 'gemini').trim().toLowerCase();
-export const DEFAULT_MODELS = { gemini: 'gemini-3.8-flash', anthropic: 'claude-sonnet-5-5' };
+export const AI_PROVIDERS = ['gemini', 'openai', 'anthropic'];
+export const ENV_KEY_AI = { openai: 'OPENAI_API_KEY', gemini: 'GEMINI_API_KEY', anthropic: 'ANTHROPIC_API_KEY' };
+/** Penyedia bila AI_PROVIDER tidak diisi: Gemini (bawaan). Untuk memakai OpenAI, isi AI_PROVIDER=openai atau pilih di Pengaturan AI. */
+export function defaultProvider(env = process.env) {
+  return String(env.AI_PROVIDER || '').trim().toLowerCase() || 'gemini';
+}
+export const provider = () => String((runtime && runtime.provider) || defaultProvider()).trim().toLowerCase();
+export const DEFAULT_MODELS = { openai: 'gpt-6.2-sol', gemini: 'gemini-3.8-flash', anthropic: 'claude-sonnet-5-5' };
 // Pilihan cepat di menu Pengaturan AI. Nama model lain tetap bisa diketik manual.
 // `peringatan` tampil di menu saat model itu dipilih. Harga sengaja tidak ditulis di sini karena sering berubah.
 export const MODEL_PRESETS = {
+  openai: [
+    { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', catatan: 'Bawaan; seimbang antara mutu dan biaya.' },
+    { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', catatan: 'Paling cermat; biaya lebih tinggi.',
+      peringatan: 'Astra untuk penalaran paling sulit: lebih cermat tetapi lebih mahal dan lebih lambat. Dipakai bila mutu soal HOTS atau telaah perlu paling cermat.' },
+    { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', catatan: 'Lebih cepat dan hemat.',
+      peringatan: 'Terra lebih cepat dan hemat, tetapi uji dulu mutu soal dan terjemahan Arab dengan tombol Uji dan beberapa soal contoh sebelum dipakai luas.' },
+    { id: 'gpt-6-luna', label: 'GPT-6 Luna', catatan: 'Paling hemat.',
+      peringatan: 'Luna adalah tingkat berbiaya terendah. Uji dulu mutu soal dan terjemahan Arab sebelum dipakai luas.' },
+  ],
   gemini: [
     { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', catatan: 'Bawaan; seimbang antara mutu dan biaya.' },
     { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', catatan: 'Lebih hemat dan cepat.',
@@ -48,7 +63,7 @@ export const getModel = () => (runtime && runtime.model) || process.env.AI_MODEL
 export const getVerifyModel = () => {
   const v = String(process.env.AI_VERIFY_MODEL || '').trim();
   if (!v) return undefined;
-  const envProvider = String(process.env.AI_PROVIDER || 'gemini').trim().toLowerCase();
+  const envProvider = defaultProvider();
   return provider() === envProvider ? v : undefined;
 };
 
@@ -463,6 +478,10 @@ let sharedSig = '';
 
 /** Membuat klien baru untuk penyedia dan kunci tertentu (tanpa cache). Dipakai juga oleh uji koneksi. */
 export async function createClientFor(p, key, budgetMs = AI_BUDGET_MS) {
+  if (p === 'openai') {
+    const { createOpenAIClient } = await import('./openai.js');
+    return createOpenAIClient({ apiKey: key, timeoutMs: budgetMs, budgetMs });
+  }
   if (p === 'gemini') {
     const { createGeminiClient } = await import('./gemini.js');
     return createGeminiClient({ apiKey: key, timeoutMs: budgetMs, budgetMs });
@@ -495,16 +514,14 @@ export function denganCadanganToolChoice(real) {
   };
 }
 
-/** Klien AI sesuai penyedia aktif: "gemini" (bawaan, ada tier gratis) atau "anthropic" (Claude). Keduanya berbentuk client.messages.create(). */
+/** Klien AI sesuai penyedia aktif: "openai" (bawaan), "gemini" (ada tier gratis), atau "anthropic" (Claude). Semuanya berbentuk client.messages.create(). */
 export async function getClient() {
   const p = provider();
-  const envKey = p === 'gemini' ? process.env.GEMINI_API_KEY : p === 'anthropic' ? process.env.ANTHROPIC_API_KEY : '';
-  const key = (runtime && runtime.apiKey) || envKey || '';
-  if (p !== 'gemini' && p !== 'anthropic') throw new ApiError(500, 'SERVER_NOT_CONFIGURED', 'AI_PROVIDER harus "gemini" atau "anthropic".');
+  if (!AI_PROVIDERS.includes(p)) throw new ApiError(500, 'SERVER_NOT_CONFIGURED', 'AI_PROVIDER harus "openai", "gemini", atau "anthropic".');
+  const key = (runtime && runtime.apiKey) || String(process.env[ENV_KEY_AI[p]] || '').trim() || '';
   if (!key) {
-    throw new ApiError(500, 'SERVER_NOT_CONFIGURED', p === 'gemini'
-      ? 'Server belum dikonfigurasi: kunci Gemini belum diisi (GEMINI_API_KEY atau menu Pengaturan AI).'
-      : 'Server belum dikonfigurasi: kunci Anthropic belum diisi (ANTHROPIC_API_KEY atau menu Pengaturan AI).');
+    const nama = { openai: 'OpenAI', gemini: 'Gemini', anthropic: 'Anthropic' }[p];
+    throw new ApiError(500, 'SERVER_NOT_CONFIGURED', `Server belum dikonfigurasi: kunci ${nama} belum diisi (${ENV_KEY_AI[p]} atau menu Pengaturan AI).`);
   }
   const sig = `${p}:${key}`; // klien dibuat ulang bila penyedia atau kunci berganti
   if (sharedClient && sharedSig === sig) return sharedClient;
@@ -522,6 +539,7 @@ export function toApiError(err) {
   const ra = Number(typeof h?.get === 'function' ? h.get('retry-after') : h?.['retry-after']);
   const retryAfter = Number.isFinite(ra) && ra > 0 ? Math.ceil(ra) : undefined;
 
+  if (status === 429 && err && err.code === 'insufficient_quota') return new ApiError(503, 'AI_QUOTA_HABIS', 'Kredit atau kuota akun penyedia AI sudah habis. Hubungi administrator.');
   if (status === 429) return new ApiError(429, 'RATE_LIMIT', 'Batas permintaan AI tercapai. Tunggu sebentar lalu coba lagi.', { retryAfter: retryAfter ?? 30 });
   if (status === 401 || status === 403) return new ApiError(500, 'SERVER_AUTH', 'Kunci API server ditolak. Hubungi administrator.');
   if (status === 404) return new ApiError(502, 'AI_MODEL_NOT_FOUND', 'Model AI tidak ditemukan atau belum boleh dipakai kunci ini. Admin: periksa nama model di Pengaturan AI.');

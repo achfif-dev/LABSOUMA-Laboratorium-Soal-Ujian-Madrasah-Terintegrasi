@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { masterKey, encryptSecret, decryptSecret } from '../src/secrets.js';
 import {
-  resolveAi, validateConfigInput, statusAi, simpanAi, loadAiConfig, invalidateAiConfig, siapkanUji, jalankanUji, diagnosaUji,
+  PROVIDERS, resolveAi, validateConfigInput, statusAi, simpanAi, loadAiConfig, invalidateAiConfig, siapkanUji, jalankanUji, diagnosaUji,
 } from '../src/aiConfig.js';
 import { __setFirebaseForTest, authenticateAdmin } from '../src/platform.js';
 import { setRuntimeAi, getModel, provider, getClient, MODEL_PRESETS } from '../src/soalService.js';
@@ -25,7 +25,7 @@ function fakeFirebase({ users = {}, tokens = {}, store = {} } = {}) {
 }
 const withEnv = async (vars, fn) => {
   const saved = { ...process.env };
-  for (const k of ['AI_PROVIDER', 'AI_MODEL', 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'CONFIG_ENCRYPTION_KEY']) delete process.env[k];
+  for (const k of ['AI_PROVIDER', 'AI_MODEL', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'CONFIG_ENCRYPTION_KEY']) delete process.env[k];
   Object.assign(process.env, { FIREBASE_SERVICE_ACCOUNT: 'dummy-service-account-secret', ...vars });
   try { await fn(); } finally {
     for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
@@ -66,7 +66,11 @@ test('resolveAi: tanpa konfigurasi = perilaku lama (environment)', () => {
   const r = resolveAi(null, { AI_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'env-key-env-key-env-key', AI_MODEL: 'claude-x' });
   assert.deepEqual([r.provider, r.model, r.apiKey, r.sumberKunci], ['anthropic', 'claude-x', 'env-key-env-key-env-key', 'environment']);
   const g = resolveAi(null, {});
-  assert.deepEqual([g.provider, g.model, g.apiKey], ['gemini', 'gemini-3.8-flash', '']);
+  assert.deepEqual([g.provider, g.model, g.apiKey], ['gemini', 'gemini-3.8-flash', '']); // bawaan tetap Gemini
+  const o = resolveAi(null, { AI_PROVIDER: 'openai', OPENAI_API_KEY: 'sk-proj-' + 'a'.repeat(30) });
+  assert.deepEqual([o.provider, o.model, o.sumberKunci], ['openai', 'gpt-6.2-sol', 'environment']);
+  const tanpa = resolveAi(null, { OPENAI_API_KEY: 'sk-proj-' + 'a'.repeat(30) }); // kunci OpenAI saja tidak mengubah penyedia
+  assert.equal(tanpa.provider, 'gemini');
 });
 
 test('resolveAi: konfigurasi admin menimpa environment, AI_MODEL env tidak bocor ke penyedia lain', () => {
@@ -89,7 +93,7 @@ test('resolveAi: kunci tersimpan tak bisa dibuka -> pakai environment dan beri p
 test('validateConfigInput: menerima yang valid, menolak penyedia/model/kunci yang cacat', () => {
   const ok = validateConfigInput({ provider: 'gemini', models: { gemini: 'gemini-3.8-flash' }, keys: { gemini: KUNCI_GEMINI }, hapus: ['anthropic', 'lain'] });
   assert.equal(ok.provider, 'gemini'); assert.equal(ok.keys.gemini, KUNCI_GEMINI); assert.deepEqual(ok.hapus, ['anthropic']);
-  assert.throws(() => validateConfigInput({ provider: 'openai' }), { code: 'CONFIG_INVALID' });
+  assert.throws(() => validateConfigInput({ provider: 'lain' }), { code: 'CONFIG_INVALID' });
   assert.throws(() => validateConfigInput({ models: { gemini: 'model dengan spasi' } }), { code: 'CONFIG_INVALID' });
   assert.throws(() => validateConfigInput({ keys: { gemini: 'pendek' } }), { code: 'CONFIG_INVALID' });
   assert.throws(() => validateConfigInput({ keys: { gemini: 'ada spasi di tengah kunci ini ya' } }), { code: 'CONFIG_INVALID' });
@@ -238,4 +242,17 @@ test('model Gemini lain: semua pilihan lolos validasi nama dan bisa dijadikan mo
   }
   const r = resolveAi({ provider: 'gemini', models: { gemini: 'gemini-3.5-flash-lite' } }, {}, null);
   assert.deepEqual([r.provider, r.model], ['gemini', 'gemini-3.5-flash-lite']);
+});
+
+test('OpenAI: penyedia valid, kunci terenkripsi per slot, dan diagnosa kuota habis tidak membocorkan kunci', async () => {
+  const KUNCI_OPENAI = 'sk-proj-' + 'Z'.repeat(40);
+  assert.ok(PROVIDERS.includes('openai'));
+  const ok = validateConfigInput({ provider: 'openai', models: { openai: 'gpt-6.2-sol' }, keys: { openai: KUNCI_OPENAI } });
+  assert.equal(ok.provider, 'openai'); assert.equal(ok.keys.openai, KUNCI_OPENAI);
+  const doc = { provider: 'openai', models: {}, keys: { openai: { enc: encryptSecret(KUNCI_OPENAI, KEY32, 'ai:openai') } } };
+  const r = resolveAi(doc, {}, KEY32);
+  assert.deepEqual([r.provider, r.model, r.apiKey, r.sumberKunci], ['openai', 'gpt-6.2-sol', KUNCI_OPENAI, 'konfigurasi']);
+  assert.throws(() => decryptSecret(doc.keys.openai.enc, KEY32, 'ai:gemini')); // tidak bisa dipindah ke slot lain
+  const e = diagnosaUji(Object.assign(new Error(`quota ${KUNCI_OPENAI}`), { status: 429, code: 'insufficient_quota' }), { provider: 'openai', model: 'gpt-6.2-sol', apiKey: KUNCI_OPENAI });
+  assert.equal(e.code, 'AI_QUOTA_HABIS'); assert.ok(!e.message.includes(KUNCI_OPENAI));
 });
