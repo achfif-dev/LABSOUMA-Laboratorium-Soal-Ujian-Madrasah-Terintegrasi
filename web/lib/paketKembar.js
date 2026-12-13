@@ -44,11 +44,11 @@ export function pilihBuang(hasil, opsi) {
     if (p.jenis !== 'kembar' || p.kunciBeda) continue;
     kembar[p.a].set(p.b, p.skor); kembar[p.b].set(p.a, p.skor);
   }
-  const urutan = daftar.map((_, i) => i).sort((i, j) => mutu(daftar[j]) - mutu(daftar[i]) || i - j);
+  const urutan = daftar.map((_, i) => i).sort((i, j) => !!daftar[j].bankId - !!daftar[i].bankId || mutu(daftar[j]) - mutu(daftar[i]) || i - j);
   const simpan = []; const buang = new Set(); const alasan = new Map();
   for (const i of urutan) {
     const k = simpan.find((j) => kembar[i].has(j));
-    if (k === undefined || (daftar[i] && daftar[i].diedit)) { simpan.push(i); continue; } // tidak kembar dengan yang dipertahankan, atau disunting pengguna
+    if (k === undefined || (daftar[i] && (daftar[i].diedit || daftar[i].bankId))) { simpan.push(i); continue; } // tidak kembar dengan yang dipertahankan, atau disunting pengguna
     buang.add(i); alasan.set(daftar[i].uid, { dengan: daftar[k].uid, skor: kembar[i].get(k) });
   }
   return { buang: daftar.filter((_, i) => buang.has(i)).map((x) => x.uid), alasan };

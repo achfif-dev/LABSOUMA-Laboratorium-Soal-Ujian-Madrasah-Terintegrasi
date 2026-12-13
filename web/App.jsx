@@ -1,4 +1,5 @@
 import { AlertTriangle, BarChart3, BookOpen, ClipboardCheck, CloudUpload, Download, FileUp, Languages, Layers, LayoutDashboard, Library, LibraryBig, ListChecks, Loader2, LogIn, LogOut, Menu, PenLine, RotateCcw, Settings, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { rekamLanjutan } from './lib/lanjutPaket.js';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
 import 'firebase/compat/firestore';
@@ -352,7 +353,15 @@ function App({ user, profile }) {
   // Aturan Firestore memanggil exists() + get() ke profil peran untuk SETIAP dokumen, dan satu permintaan batch dibatasi 20 panggilan akses.
   // Karena itu batch dibatasi 8 dokumen (16 panggilan). Bila batch tetap ditolak, bagian itu diulang per dokumen (batch bersifat atomik,
   // jadi tidak ada dokumen ganda) supaya jelas apakah penyebabnya batas batch atau memang aturan/isi butir.
-  const simpanPaket = async (butir, meta) => {
+  const simpanPaket = async (semua, meta) => {
+    // Melanjutkan paket: hanya butir baru yang dibuat. Yang sudah ada di server dilewati, jadi aman diulang setelah gagal sebagian.
+    let butir = semua; let lama = [];
+    if (meta.lanjut) {
+      const server = (await col.where('paket', '==', meta.paketId).get()).docs.map(dariDoc);
+      const ada = new Set(server.map((q) => String(q.pertanyaan || '').trim()));
+      butir = semua.filter((x) => !x.bankId && !ada.has(String(x.soal.pertanyaan || '').trim().slice(0, 2000)));
+      lama = semua.filter((x) => x.bankId && !x.terkunci);
+    }
     const K = window.Kutipan; const potong = (v, m) => String(v || '').slice(0, m);
     const bangun = (x) => {
       const q = x.soal; const bt = Bt.bentukDari(q.bentuk);
@@ -367,6 +376,7 @@ function App({ user, profile }) {
       const ds = x.faktaDasar ? susunDasar({ fakta: x.faktaDasar, alasan: x.alasanPengecoh }) : ''; if (ds) c.dasar = ds; // hanya butir mode fakta
       if (meta.kelas) c.kelas = potong(meta.kelas, 20);
       if (meta.periode) c.periode = potong(meta.periode, 20);
+      Object.assign(c, meta.tautanLama); // tautan butir lama saat melanjutkan draf
       if (meta.tautan) Object.assign(c, meta.tautan); // bab (kisi-kisi) dan kitabId/halId/halIdAkhir (tautan balik ke perpustakaan), hanya bila ada
       // Penanda kelompok: seluruh butir satu kali simpan menjadi satu paket (Bank Soal dan Ekspor menampilkannya sebagai satu kesatuan).
       if (meta.paketId) Object.assign(c, PK.penandaPaket({ id: meta.paketId, dawr: meta.dawr, cakupan: meta.cakupan, urut: meta.urut && meta.urut.get(x.uid) }));
@@ -407,6 +417,19 @@ function App({ user, profile }) {
       const awal = tersimpan > 0 ? `Sebagian tersimpan (${tersimpan} dari ${butir.length} butir) lalu gagal.` : 'Belum ada butir yang tersimpan.';
       return new Error(`${awal} ${failMsg(e)}${rincian ? ' ' + rincian : ''}`);
     };
+    // Draft lama milik sendiri: nomor urut disesuaikan, isi hanya ditulis bila disunting, status ikut pilihan simpan/kirim.
+    for (const x of lama) {
+      const ref = col.doc(x.bankId); const snap = await ref.get();
+      const asal = snap.exists ? snap.data() : null;
+      if (!asal || asal.status !== 'draft' || asal.authorUid !== user.uid) continue;
+      const q = x.soal;
+      const d = (x.diedit && SB.dokPembaruan(asal, { pertanyaan: q.pertanyaan, opsi: q.opsi, jawaban: q.jawaban || '', kunci: q.kunci || '' })) || {};
+      if (x.diedit) for (const k of ['pembahasan', 'indikator']) if ((q[k] || '') !== (asal[k] || '')) d[k] = potong(q[k], k === 'pembahasan' ? 4000 : 1000);
+      const no = meta.urut && meta.urut.get(x.uid);
+      if (no && no !== asal.urut) d.urut = no;
+      if (meta.status === 'pending') d.status = 'pending';
+      if (Object.keys(d).length) await ref.update({ ...d, updatedAt: ts() });
+    }
     const UKURAN_BATCH = 8; let n = 0;
     for (let i = 0; i < butir.length; i += UKURAN_BATCH) {
       const dokumen = butir.slice(i, i + UKURAN_BATCH).map(bangun);
@@ -422,6 +445,17 @@ function App({ user, profile }) {
       }
     }
     return n;
+  };
+  // Paket Draft yang belum lengkap dimuat kembali ke tab Paket Dauri (diambil dari server agar tidak ada butir yang terlewat).
+  const lanjutkanPaket = async (paketId) => {
+    try {
+      const docs = (await col.where('paket', '==', paketId).get()).docs.map(dariDoc);
+      const rekam = rekamLanjutan(docs, user.uid);
+      if (!rekam) { toast('Paket tidak ditemukan.'); return; }
+      const d = Draft.read('paketDauri');
+      if (d && Array.isArray(d.hasil) && d.hasil.some((x) => !x.bankId || x.diedit) && !window.confirm('Tab Paket Dauri masih berisi hasil yang belum disimpan. Ganti dengan paket ini?')) return;
+      Draft.saveNow('paketDauri', rekam); pilihTab('paket');
+    } catch (e) { toast(failMsg(e)); }
   };
   // Kirim sekaligus butir milik penyusun dalam satu paket (draft atau yang dikembalikan editor untuk revisi) ke editor.
   const kirimPaket = async (ids) => {
@@ -678,7 +712,7 @@ function App({ user, profile }) {
           </div>
         )}
         {loaded && tab === 'review' && <Review list={antrian} all={qs} me={me} onApprove={approve} onRevise={revise} />}
-        {loaded && tab === 'bank' && <Bank all={qs} onEdit={edit} onDelete={del} onDeleteMany={delMany} canEdit={canEdit} uid={user.uid} onKirim={kirimPaket} onKirimTab={kirimKeTab} onSimpanSuntingan={simpanSuntinganBank} />}
+        {loaded && tab === 'bank' && <Bank all={qs} onEdit={edit} onDelete={del} onDeleteMany={delMany} canEdit={canEdit} uid={user.uid} onKirim={kirimPaket} onLanjutkan={lanjutkanPaket} onKirimTab={kirimKeTab} onSimpanSuntingan={simpanSuntinganBank} />}
         {loaded && tab === 'export' && <Export all={qs} toast={toast} />}
         {tab === 'luar' && <BankLuar me={user} canReview={canReview} isAdmin={isAdmin} toast={toast} />}
         {loaded && tab === 'fokus' && <FokusUjian all={qs} toast={toast} />}

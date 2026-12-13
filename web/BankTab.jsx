@@ -52,7 +52,7 @@ export function BilahPilih({ pl, total, children }) {
   );
 }
 
-export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', onKirim, onKirimTab, onSimpanSuntingan }) {
+export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', onKirim, onKirimTab, onSimpanSuntingan, onLanjutkan }) {
   const alur = useAlur();
   const FAWAL = { mapel: '', tingkat: '', kelas: '', periode: '', status: 'approved', paket: '', kitab: '', bab: '' };
   const [f, setF] = useState(() => bacaPref('bankFilter', FAWAL));
@@ -177,6 +177,9 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
                   {g.cakupan && <p className="text-xs text-soft-ink">Batas materi: {g.cakupan}</p>}</div>
                 <p className="text-xs text-mute">Draft {g.status.draft} · Pending {g.status.pending} · Revisi {g.status.revision} · Approved {g.status.approved}{!g.lengkap ? ` · kurang ${g.target - g.jumlah} dari ${g.target} nomor` : ''}</p>
               </header>
+              {!g.lengkap && onLanjutkan && all.some((q) => q.paket === g.id && q.authorUid === uid) && (
+                <Btn kind="soft" onClick={() => onLanjutkan(g.id)}>Lanjutkan di Paket Dauri (kurang {g.target - g.jumlah} nomor)</Btn>
+              )}
               {(() => {
                 const milik = all.filter((q) => q.paket === g.id && q.authorUid === uid && (q.status === 'draft' || q.status === 'revision'));
                 if (!milik.length || !onKirim) return null;

@@ -329,20 +329,27 @@ export function alihkanButir(butir, segmenAda) {
  */
 export function sisaPaket(rencana, hasil) {
   const kunci = (bagian, bentuk, level) => `${bagian}|${bentuk}|${level}`;
-  const ada = new Map();
+  const ada = new Map(); const perBagian = new Map();
   for (const x of hasil || []) {
     const q = (x && x.soal) || {};
     const k = kunci(x && x.bagian, q.bentuk, q.level);
     ada.set(k, (ada.get(k) || 0) + 1);
+    perBagian.set(x && x.bagian, (perBagian.get(x && x.bagian) || 0) + 1);
   }
-  const sisa = []; let terisi = 0; let total = 0;
+  const belum = []; let terisi = 0; let total = 0;
   for (const t of (rencana && rencana.tugas) || []) {
     for (const spek of t.spek) {
       total++;
       const k = kunci(spek.bagian, spek.bentuk, spek.level);
-      if ((ada.get(k) || 0) > 0) { ada.set(k, ada.get(k) - 1); terisi++; } else sisa.push({ segmen: t.segmen, spek });
+      if ((ada.get(k) || 0) > 0) { ada.set(k, ada.get(k) - 1); perBagian.set(spek.bagian, perBagian.get(spek.bagian) - 1); terisi++; } else belum.push({ segmen: t.segmen, spek });
     }
   }
+  // Butir yang level/bentuknya berbeda dari rencana tetap mengisi nomor di bagiannya, agar paket tidak melebihi template.
+  const sisa = belum.filter(({ spek }) => {
+    const n = perBagian.get(spek.bagian) || 0;
+    if (n <= 0) return true;
+    perBagian.set(spek.bagian, n - 1); terisi++; return false;
+  });
   return { sisa, terisi, total };
 }
 

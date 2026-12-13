@@ -97,7 +97,10 @@ function pulihPaket() {
     .map((f) => ({ id: f.id.slice(0, 80), nama: S(f.nama, 120) || '', teks: f.teks.slice(0, 12000), hal: S(f.hal, 20) || '', juz: S(f.juz, 20) || '' }));
   const segs = Array.isArray(d.segs) ? d.segs.map((x) => (typeof x === 'string' ? x : '')) : [];
   if (Array.isArray(d.hasil)) o.hasil = d.hasil.filter((x) => x && typeof x.uid === 'string' && typeof x.bagian === 'string' && x.soal && typeof x.soal.pertanyaan === 'string' && x.soal.opsi && typeof x.soal.opsi === 'object').slice(0, 60)
-    .map((x) => ({ uid: x.uid.slice(0, 80), bagian: x.bagian, soal: x.soal, segmenTeks: segs[x.si] || '', segmenHal: S(x.segmenHal, 20) || '', kutipanStatus: S(x.kutipanStatus, 20) || 'kosong', sikap: x.sikap && typeof x.sikap === 'object' ? x.sikap : null, catatan: Array.isArray(x.catatan) ? x.catatan.filter((c) => typeof c === 'string') : [], model: S(x.model, 60) || '', diedit: x.diedit === true }));
+    .map((x) => ({ uid: x.uid.slice(0, 80), bagian: x.bagian, soal: x.soal, segmenTeks: segs[x.si] || '', segmenHal: S(x.segmenHal, 20) || '', kutipanStatus: S(x.kutipanStatus, 20) || 'kosong', sikap: x.sikap && typeof x.sikap === 'object' ? x.sikap : null, catatan: Array.isArray(x.catatan) ? x.catatan.filter((c) => typeof c === 'string') : [], model: S(x.model, 60) || '', diedit: x.diedit === true,
+      ...(typeof x.bankId === 'string' ? { bankId: x.bankId, terkunci: x.terkunci === true } : {}),
+      ...(typeof x.faktaDasar === 'string' ? { faktaDasar: x.faktaDasar, alasanPengecoh: S(x.alasanPengecoh, 1500) || '' } : {}) }));
+  if (d.lanjut && typeof d.lanjut.id === 'string') o.lanjut = { id: d.lanjut.id.slice(0, 40), cakupan: S(d.lanjut.cakupan, 120) || '', tautan: d.lanjut.tautan && typeof d.lanjut.tautan === 'object' ? d.lanjut.tautan : {} };
   return o;
 }
 
@@ -128,6 +131,7 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
   const faktaSegRef = useRef(new Map());              // teks segmen -> fakta sah (cache sesi; ekstrak tidak diulang untuk segmen yang sama)
   const [status, setStatus] = useState('');
   const [hasil, setHasil] = useState(A0.hasil || []);            // [{uid, bagian, soal, segmenTeks, segmenHal, kutipanStatus, sikap, catatan}]
+  const [lanjutPaket, setLanjutPaket] = useState(A0.lanjut || null); // melanjutkan paket yang sudah ada di Bank Soal
   const [kurang, setKurang] = useState([]);          // butir yang gagal dibuat setelah diulang sekali
   const [err, setErr] = useState(null);
   const [simpanBusy, setSimpanBusy] = useState(false);
@@ -139,8 +143,8 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
   const rekam = useMemo(() => {
     const segs = []; const idx = new Map();
     const hs = hasil.map(({ segmenTeks, ...sisa }) => { let si = idx.get(segmenTeks); if (si === undefined) { si = segs.length; segs.push(segmenTeks || ''); idx.set(segmenTeks, si); } return { ...sisa, si }; });
-    return { dawr, tingkat, mapel, kelas, periode, nama, juz, halMulai, fokus, bab, teks, foto, perpus, komposisi, lanjutan, segs, hasil: hs };
-  }, [dawr, tingkat, mapel, kelas, periode, nama, juz, halMulai, fokus, bab, teks, foto, perpus, komposisi, lanjutan, hasil]);
+    return { dawr, tingkat, mapel, kelas, periode, nama, juz, halMulai, fokus, bab, teks, foto, perpus, komposisi, lanjutan, segs, hasil: hs, lanjut: lanjutPaket };
+  }, [dawr, tingkat, mapel, kelas, periode, nama, juz, halMulai, fokus, bab, teks, foto, perpus, komposisi, lanjutan, hasil, lanjutPaket]);
   useDraftSync('paketDauri', rekam, !teks.trim() && !foto.length && !perpus.length && !hasil.length && !fokus && !bab && !nama && !juz && !halMulai);
 
   const tingkatOpsi = [...new Set(tingkatAktif(cfg).map((t) => t.nama).concat(tingkat))];
@@ -211,6 +215,7 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
 
   const kekurangan = useMemo(() => PK.sisaPaket(rencana, hasil), [rencana, hasil]);
   const buat = async () => {
+    if (lanjutPaket) return;
     if (memuatOto) { toast('Materi dari batas ujian masih dimuat. Tunggu sebentar lalu coba lagi.'); return; }
     if (rencana.masalah || !rencana.panggilan) { setErr({ code: 'BAD_REQUEST', message: rencana.masalah || (batasAktif ? 'Materi dari batas ujian belum dimuat. Tekan "Muat materi dari batas ujian" di bagian atas.' : 'Belum ada materi.') }); return; }
     const bad = masalahArabPaket(rencana.segmen.map((s) => s.teks).join('\n'));
@@ -351,8 +356,20 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
     } finally { setJalan(false); setStatus(''); ctlRef.current = null; }
   };
 
-  const hapus = (uid) => setHasil((h) => h.filter((x) => x.uid !== uid));
-  const ubahButir = (uid, d) => { setHasil((h) => h.map((x) => {
+  const tolakKunci = (uid) => {
+    const x = hasil.find((r) => r.uid === uid);
+    if (x && x.terkunci) { toast('Butir ini sudah dikirim, disetujui, direvisi, atau milik penyusun lain. Ubah lewat jalur biasa di Bank Soal.'); setSunting(null); return true; }
+    return false;
+  };
+  const hapus = (uid) => {
+    if (hasil.some((x) => x.uid === uid && x.bankId)) { toast('Butir ini sudah tersimpan di Bank Soal. Hapus lewat tab Bank Soal.'); return; }
+    setHasil((h) => h.filter((x) => x.uid !== uid));
+  };
+  const tutupLanjutan = () => {
+    if (!window.confirm('Tutup tanpa menyimpan? Butir baru dan suntingan di sini hilang. Butir yang sudah ada di Bank Soal tidak berubah.')) return;
+    setLanjutPaket(null); setHasil([]); setKurang([]); setSunting(null); setFoto([]); setTeks(''); setPerpus([]);
+  };
+  const ubahButir = (uid, d) => { if (tolakKunci(uid)) return; setHasil((h) => h.map((x) => {
     if (x.uid !== uid) return x;
     const K = window.Kutipan; const adaOpsi = Bt.punyaOpsi(Bt.bentukDari(x.soal));
     const sk = K ? PK.statusKutipan(K.periksaKutipan, d.kutipan, x.segmenTeks) : { status: x.kutipanStatus, kutipan: String(d.kutipan || '').trim() };
@@ -360,7 +377,7 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
     return { ...x, soal, kutipanStatus: sk.status, diedit: true };
   })); setSunting(null); };
   // Suntingan langsung dari pratinjau Word: satu medan per kali (soal, opsi, jawaban, kunci). Kutipan/pembahasan tetap lewat formulir rinci (ubahButir).
-  const ubahLangsung = (uid, medan, nilai) => setHasil((h) => h.map((x) => (x.uid === uid ? terapkanSuntingan(x, medan, nilai) : x)));
+  const ubahLangsung = (uid, medan, nilai) => { if (!tolakKunci(uid)) setHasil((h) => h.map((x) => (x.uid === uid ? terapkanSuntingan(x, medan, nilai) : x))); };
   const urut = useMemo(() => PK.urutkanSoal(hasil.map((x) => ({ ...x.soal, _uid: x.uid }))), [hasil]);
   const naskah = useMemo(() => NK.susunNaskah(urut, dawr), [urut, dawr]);
   const lookup = useMemo(() => new Map(hasil.map((x) => [x.uid, x])), [hasil]);
@@ -370,6 +387,7 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
   const peringatanButir = (uid) => {
     const r = lookup.get(uid); if (!r) return [];
     const out = [];
+    if (r.terkunci) out.push('Terkunci: tidak bisa diubah dari sini.');
     if (r.diedit) out.push('Sudah Anda sunting.');
     if (r.kutipanStatus !== 'cocok' && LABEL_KUTIPAN_STATUS[r.kutipanStatus]) out.push(LABEL_KUTIPAN_STATUS[r.kutipanStatus]);
     if (r.sikap && r.sikap.status !== 'aman') out.push(`Periksa nada soal: ${r.sikap.temuan.map((t) => t.kata).join(', ')}`);
@@ -389,19 +407,22 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
   const simpan = async (kirim) => {
     if (!hasil.length || simpanBusy) return;
     // Setiap butir harus lengkap dan bebas rujukan "menurut kitab" sebelum disimpan (butir yang disunting ikut diperiksa).
-    for (const x of urut.map((q) => lookup.get(q._uid)).filter(Boolean)) {
+    for (const x of urut.map((q) => lookup.get(q._uid)).filter((x) => x && !x.terkunci)) {
       const q = x.soal; const adaOpsi = Bt.punyaOpsi(Bt.bentukDari(q));
       const g = Bt.periksaSoal({ ...q, rubrik: 'x' });
       const rj = [q.pertanyaan, ...(adaOpsi ? ['A', 'B', 'C'].map((k) => q.opsi[k]) : [q.jawaban])].some(PK.adaRujukanTeks);
       if (g.length || rj) { setErr({ code: 'BAD_REQUEST', message: `Ada butir yang belum layak disimpan (“${String(q.pertanyaan).slice(0, 50)}”): ${g[0] || 'memuat rujukan seperti “menurut kitab/teks”'}. Sunting atau hapus butir itu dulu.` }); setSunting(x.uid); return; }
     }
-    const pesan = kirim
+    const baru = hasil.filter((x) => !x.bankId).length;
+    const pesan = lanjutPaket
+      ? `Simpan ke paket yang sama: ${baru} butir baru ditambahkan${kirim ? ', lalu butir baru dan Draft milik Anda dikirim ke editor' : ' sebagai Draft'}?`
+      : kirim
       ? `Kirim ${hasil.length} butir paket ke editor? Butir tidak bisa disunting lagi sampai editor menyetujui atau mengembalikannya untuk direvisi.`
       : `Simpan ${hasil.length} butir sebagai satu paket Draft? Anda masih bisa menyunting lalu mengirimnya ke editor dari tab Bank Soal.`;
     let pesanBank = '';
     if (onCekBank) { // pemeriksaan terhadap soal yang sudah ada di bank; gagal = tidak menghalangi penyimpanan
       try {
-        const daftarSoal = urut.map((q) => ({ q, no: nomorUid.get(q._uid) || '?' }));
+        const daftarSoal = urut.filter((q) => !lookup.get(q._uid)?.bankId).map((q) => ({ q, no: nomorUid.get(q._uid) || '?' }));
         const r = await onCekBank(daftarSoal.map((x) => x.q), nama);
         pesanBank = PKK.pesanKembarBank(r.hasil.map((h) => ({ ...h, no: daftarSoal[h.i].no })), { total: r.total });
       } catch (e) { pesanBank = ''; }
@@ -413,9 +434,12 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
       const nomor = new Map(); let no = 0;
       for (const bg of naskah.bagian) for (const { q } of bg.butir) if (q) nomor.set(q._uid, ++no);
       for (const x of hasil) if (!nomor.has(x.uid)) nomor.set(x.uid, Math.min(200, ++no));
-      const paketId = PK.idPaket();
-      const n = await onSimpan(hasil, { tingkat, kelas, mapel, nama, juz, periode, dawr, cakupan, urut: nomor, paketId, tautan: PK.tautanPaket({ bab, perpus, teksManual: teks, foto }), status: kirim ? 'pending' : 'draft' });
+      const paketId = lanjutPaket ? lanjutPaket.id : PK.idPaket();
+      // Materi masih sama dengan teks draf: tautan ke perpustakaan mengikuti butir lama.
+      const tautanLama = lanjutPaket && !teks.trim() && !perpus.length && foto.every((f) => f.id.startsWith('draf-')) ? lanjutPaket.tautan : {};
+      const n = await onSimpan(hasil, { tingkat, kelas, mapel, nama, juz, periode, dawr, cakupan: cakupan || (lanjutPaket && lanjutPaket.cakupan) || '', urut: nomor, paketId, tautan: PK.tautanPaket({ bab, perpus, teksManual: teks, foto }), tautanLama, lanjut: !!lanjutPaket, status: kirim ? 'pending' : 'draft' });
       toast(kirim ? `${n} butir paket dikirim ke editor.` : `${n} butir tersimpan sebagai satu paket Draft. Cari di tab Bank Soal (filter Paket).`); setHasil([]); setKurang([]); setSunting(null);
+      if (lanjutPaket) { setLanjutPaket(null); setFoto([]); setTeks(''); setPerpus([]); }
       if (onBukaBank) onBukaBank(paketId);
     }
     catch (e) { toast((e && e.message) || 'Gagal menyimpan. Periksa koneksi lalu coba lagi.'); } finally { setSimpanBusy(false); }
@@ -452,9 +476,14 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
       <Section title="Paket Dauri (naskah IMDA utuh)" icon={Layers}>
         <p className="text-xs leading-relaxed text-mute">Tempel teks, unggah berkas, atau foto banyak halaman kitab. Materi boleh jauh lebih dari 6.000 karakter: aplikasi membaginya per segmen lalu menyusun semua soal satu Dauri sekaligus, tanpa narasi, tiga opsi, dan teks kitab rujukan tercatat untuk naskah kunci.</p>
         <DraftNote names={['paketDauri']} className="mt-2" />
+        {lanjutPaket && (
+          <div role="status" className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-warn-bg px-4 py-3 text-xs text-warn">
+            <span className="min-w-0 flex-1">Melanjutkan paket dari Draft: {hasil.length} dari {rencana.total || '?'} butir. Materi diambil dari teks butir yang tersimpan; bila butir yang kurang berasal dari bab atau halaman lain, tambahkan teksnya dulu, lalu tekan "Lanjutkan sisa".</span>
+            <Btn kind="ghost" className="!text-xs" onClick={tutupLanjutan} disabled={jalan}><X size={14} />Tutup</Btn>
+          </div>)}
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div><Label htmlFor="pk-dauri">Dauri</Label>
-            <Select id="pk-dauri" value={String(dawr)} onChange={(v) => setDauri(NK.dauriSah(v))} disabled={jalan}>{NK.DAFTAR_DAURI.map((d) => <option key={d.dawr} value={d.dawr}>{d.label}</option>)}</Select>
+            <Select id="pk-dauri" value={String(dawr)} onChange={(v) => setDauri(NK.dauriSah(v))} disabled={jalan || !!lanjutPaket}>{NK.DAFTAR_DAURI.map((d) => <option key={d.dawr} value={d.dawr}>{d.label}</option>)}</Select>
             <p className="mt-1 text-xs leading-relaxed text-mute">{isolasiArab(NK.ringkasDauri(dawr))} <span className="whitespace-nowrap">(nomor × nilai)</span></p></div>
           <div><Label htmlFor="pk-tingkat">Tingkat</Label>
             <Select id="pk-tingkat" value={tingkat} onChange={(v) => { setTingkat(v); setKelas(''); }} disabled={jalan}>{tingkatOpsi.map((t) => <option key={t} value={t}>{labelTingkat(cfg, t)}</option>)}</Select></div>
@@ -557,7 +586,7 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
       </label>
 
       <div className="flex flex-wrap items-center gap-3 max-sm:sticky max-sm:bottom-0 max-sm:z-30 max-sm:-mx-4 max-sm:border-t max-sm:border-line max-sm:bg-surface max-sm:px-4 max-sm:pt-3" style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))' }}>
-        <Btn kind="primary" onClick={buat} disabled={jalan || !!rencana.masalah || !rencana.panggilan}><Sparkles size={16} />Buat paket {NK.PRESET_DAURI[dawr].label}</Btn>
+        {!lanjutPaket && <Btn kind="primary" onClick={buat} disabled={jalan || !!rencana.masalah || !rencana.panggilan}><Sparkles size={16} />Buat paket {NK.PRESET_DAURI[dawr].label}</Btn>}
         {!jalan && hasil.length > 0 && kekurangan.sisa.length > 0 && !rencana.masalah && <Btn kind="soft" onClick={lanjutkan}><RefreshCw size={15} />Lanjutkan sisa ({kekurangan.sisa.length} butir)</Btn>}
         {jalan && !fotoStatus && <Btn kind="danger" onClick={batal}><X size={15} />Batal</Btn>}
         <span className="text-xs text-mute">{rencana.panggilan ? `${rencana.total} butir · ±${rencana.panggilan}${modeFakta ? ` + ±${new Set(rencana.tugas.map((t) => t.segmen)).size}` : ''} panggilan AI (kuota harian dipakai)` : ''}</span>
