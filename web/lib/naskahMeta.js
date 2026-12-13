@@ -173,3 +173,62 @@ export function pilihMapel(cfg, meta, kunci) {
   if (!kunci) return { ...meta, mapelKey: '', mapelLatin: '' };
   return { ...meta, mapelKey: kunci, mapelLatin: kunci, mapel: arabMapel(cfg, kunci) };
 }
+
+/* ---------- Penyelarasan dengan soal yang dipilih (dari Bank Soal lewat "Kirim ke Export") ---------- */
+
+// Nilai yang paling banyak muncul (seri: yang muncul lebih dulu); `beragam` berisi semua nilai berbeda bila lebih dari satu.
+function modus(nilai) {
+  const hitung = new Map();
+  for (const v of nilai) { const t = teks(v); if (t) hitung.set(t, (hitung.get(t) || 0) + 1); }
+  let menang = ''; let maks = 0;
+  for (const [k, n] of hitung) if (n > maks) { menang = k; maks = n; }
+  return { nilai: menang, beragam: hitung.size > 1 ? [...hitung.keys()] : [] };
+}
+
+/**
+ * Identitas dari soal terpilih: tingkat, kelas, mapel, dan Dauri (hanya bila soal berasal dari paket Dauri).
+ * Filter Export TIDAK dipakai di sini: soal yang dikirim dari Bank Soal membawa identitasnya sendiri walau filter masih kosong.
+ * `beragam` mencatat bidang yang nilainya tidak seragam di antara soal terpilih (yang dipakai tetap yang terbanyak).
+ */
+export function identitasSoal(soal) {
+  const daftar = arr(soal).filter(Boolean);
+  const t = modus(daftar.map((q) => q.tingkat));
+  const k = modus(daftar.map((q) => q.kelas));
+  const m = modus(daftar.map((q) => q.mapel));
+  const d = modus(daftar.map((q) => q.dawr));
+  const dawr = /^[1-4]$/.test(d.nilai) ? Number(d.nilai) : 0;
+  const beragam = {};
+  if (t.beragam.length) beragam.tingkat = t.beragam;
+  if (k.beragam.length) beragam.kelas = k.beragam;
+  if (m.beragam.length) beragam.mapel = m.beragam;
+  return { tingkat: t.nilai, kelas: k.nilai, mapel: m.nilai, dawr, beragam, jumlah: daftar.length };
+}
+
+/** Tanda identitas: berubah hanya bila tingkat, kelas, mapel, atau Dauri soal terpilih berubah (kunci agar pilihan manual tidak ditimpa tiap render). */
+export const tandaIdentitas = (id) => (id && id.jumlah ? [id.tingkat, id.kelas, id.mapel, id.dawr].join('|') : '');
+
+/**
+ * Menyelaraskan pengaturan naskah dengan soal terpilih. Hanya bidang yang BERBEDA dari pilihan sekarang yang diganti, sehingga teks Arab
+ * yang sudah diubah manual tidak ditimpa bila pilihannya tidak berganti. Hasilnya membawa `sumberTanda` (tanda identitas yang sudah diterapkan)
+ * supaya pemanggil bisa melewati penerapan ulang. Tanpa soal, `meta` dikembalikan apa adanya.
+ */
+export function selaraskanDenganSoal(cfg, meta, soal) {
+  const id = identitasSoal(soal);
+  const tanda = tandaIdentitas(id);
+  if (!tanda) return meta;
+  let m = { ...meta };
+  if (id.tingkat && id.tingkat !== m.tingkatKey) m = pilihTingkat(cfg, m, id.tingkat);
+  if (id.kelas && id.kelas !== m.kelasKey) m = pilihKelas(cfg, m, id.kelas);
+  if (id.mapel && id.mapel !== m.mapelKey) m = pilihMapel(cfg, m, id.mapel);
+  if (id.dawr && id.dawr !== m.dawr) m.dawr = id.dawr;
+  m.sumberTanda = tanda;
+  return m;
+}
+
+/** Kalimat peringatan bila soal terpilih mencakup lebih dari satu tingkat, kelas, atau mapel; '' bila seragam. */
+export function peringatanKeberagaman(id) {
+  const b = (id && id.beragam) || {};
+  const bagian = [['tingkat', 'tingkat'], ['kelas', 'kelas'], ['mapel', 'mata pelajaran']]
+    .filter(([k]) => b[k] && b[k].length > 1).map(([k, n]) => `${n}: ${b[k].join(', ')}`);
+  return bagian.length ? `Soal terpilih tidak seragam (${bagian.join('; ')}). Kop naskah memakai yang terbanyak; pisahkan per ${bagian.length > 1 ? 'tingkat/kelas/mapel' : bagian[0].split(':')[0]} bila perlu.` : '';
+}

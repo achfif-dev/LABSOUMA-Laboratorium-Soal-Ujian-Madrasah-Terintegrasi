@@ -6,7 +6,9 @@ import * as PK from './lib/paket.js';
 import { muatDocx } from './lib/muatDocx.js';
 import { ClipboardCheck, Copy, Download, FileText, Loader2 } from 'lucide-react';
 import { Bt, bacaPref, ejaanTersimpan, fullQ, namaArabKitab, optsOf } from './lib/dasar.js';
-import { Btn, CatatanCtx, Draft, Filters, Label, Section, Select, Uj, applyFilter, labelPaket, useCfg, useDraftSync } from './ui.jsx';
+import { Btn, CatatanCtx, Draft, Filters, Label, ProfilCtx, Section, Select, Uj, applyFilter, labelPaket, useCfg, useDraftSync } from './ui.jsx';
+import { bersihkanPenanda } from './lib/penandaPengguna.js';
+import KertasNaskah from './KertasNaskah.jsx';
 import { FORMATS, buildDocx } from './lib/exportBuilders.js';
 
 /* ---------- Tab 4: Export ---------- */
@@ -56,7 +58,27 @@ function Export({ all, toast }) {
   // Memilih paket otomatis memakai Dauri paket itu pada pengaturan naskah.
   useEffect(() => { if (paketDipilih) setNm((x) => (x.dawr === paketDipilih.dawr ? x : { ...x, dawr: paketDipilih.dawr })); }, [paketDipilih && paketDipilih.id]);
   // Nama Arab kitab diambil dari katalog Konfigurasi (tidak disimpan pada soal) agar ikut tercetak di ekspor.
-  const chosen = (picked ? list.filter((q) => picked.has(q.id)) : list).map((q) => ({ ...q, namaArab: namaArabKitab(cfg, q.nama), ujian: Uj.labelPeriode(cfg, q.tingkat, q.periode) }));
+  const chosen = useMemo(() => (picked ? list.filter((q) => picked.has(q.id)) : list).map((q) => ({ ...q, namaArab: namaArabKitab(cfg, q.nama), ujian: Uj.labelPeriode(cfg, q.tingkat, q.periode) })), [picked, list, cfg]);
+  // Tingkat, kelas, mapel (dan Dauri paket) mengikuti SOAL yang dipilih, termasuk yang dikirim dari Bank Soal lewat "Kirim ke Export" walau filter masih kosong.
+  // Diterapkan hanya saat identitas soal terpilih berubah (sumberTanda tersimpan di draf), jadi pilihan manual sesudahnya tidak ditimpa tiap render.
+  const idSoal = useMemo(() => NM.identitasSoal(chosen), [chosen]);
+  const tandaSoal = NM.tandaIdentitas(idSoal);
+  const peringatanSoal = NM.peringatanKeberagaman(idSoal);
+  const chosenRef = useRef(chosen); chosenRef.current = chosen;
+  useEffect(() => {
+    if (!tandaSoal) return;
+    setNm((x) => (x.sumberTanda === tandaSoal ? x : NM.selaraskanDenganSoal(cfg, x, chosenRef.current)));
+  }, [tandaSoal, cfg]);
+  // Penanda (kaki halaman) milik akun ini: terisi otomatis, tidak perlu diketik tiap kali.
+  const profil = React.useContext(ProfilCtx);
+  useEffect(() => { if (profil.penanda) setNm((x) => (x.penanda === profil.penanda ? x : { ...x, penanda: profil.penanda })); }, [profil.penanda]);
+  const penandaBeda = bersihkanPenanda(nm.penanda) !== profil.penanda;
+  const lokasiPenanda = profil.lokasi === 'perangkat' ? 'perangkat ini' : 'akun Anda';
+  const simpanPenanda = async () => {
+    try { await profil.simpanPenanda(nm.penanda); toast(`Penanda disimpan di ${profil.lokasi === 'perangkat' ? 'perangkat ini' : 'akun Anda'} dan dipakai otomatis di naskah berikutnya.`); }
+    catch (e) { toast('Penanda belum tersimpan: ' + (e && e.message ? e.message : 'coba lagi.')); }
+  };
+  const [pvKunci, setPvKunci] = useState(false);
   const format = FORMATS.find((x) => x.id === fmt);
   const isText = !!format.build;
   const text = isText ? format.build(chosen, catatan) : '';
@@ -66,11 +88,12 @@ function Export({ all, toast }) {
     setPicked(cur);
   };
   const isNaskah = fmt === 'naskah';
-  const naskah = isNaskah ? NK.susunNaskah(chosen, nm.dawr) : null;
+  const naskah = useMemo(() => (isNaskah ? NK.susunNaskah(chosen, nm.dawr) : null), [isNaskah, chosen, nm.dawr]);
   // Soal di bank tetap Latin; hanya berkas naskah yang ditulis Pegon (bawaan menyala). Narasi tidak dicetak kecuali dinyalakan.
   const nkPegon = nm.pegon !== false && !!window.Pegon; const nkNarasi = nm.narasi === true;
   const nkUbah = nkPegon ? (t) => window.Pegon.convertTextEjaan(String(t || ''), nm.ejaan) : null;
   const nkRagu = naskah && nkUbah ? NK.kataRagu(naskah, nkUbah, { narasi: nkNarasi }) : [];
+  const ubahPegon = useMemo(() => (nkPegon ? (t) => window.Pegon.convertTextEjaan(String(t || ''), nm.ejaan).pegon : null), [nkPegon, nm.ejaan]);
   const isPegon = fmt === 'pegon' || fmt === 'pegonlatin';
   const pv = (t) => (isPegon && window.Pegon ? window.Pegon.convertTextEjaan(String(t || ''), ejaanTersimpan()).pegon : t);
   const fname = `bank-soal-${(f.mapel || 'semua').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${format.id}.${format.ext}`;
@@ -165,6 +188,8 @@ function Export({ all, toast }) {
 
           {isNaskah && (
             <Section title="Pengaturan Naskah Ujian" icon={FileText} lipat>
+              {tandaSoal && <p className="mb-3 rounded-lg bg-soft px-3 py-2 text-xs leading-relaxed text-soft-ink">Tingkat, kelas, mata pelajaran{idSoal.dawr ? ', dan Dauri' : ''} mengikuti soal yang dipilih; tetap bisa diubah manual di bawah.</p>}
+              {peringatanSoal && <p role="status" className="mb-3 rounded-lg bg-warn-bg px-3 py-2 text-xs leading-relaxed text-warn">{peringatanSoal}</p>}
               <div className="grid gap-3 sm:grid-cols-2">
                 <div><Label htmlFor="nk-dauri">Dauri (putaran ujian)</Label>
                   <Select id="nk-dauri" value={String(nm.dawr)} onChange={(v) => setN('dawr', NK.dauriSah(v))}>
@@ -187,7 +212,14 @@ function Export({ all, toast }) {
                   {opsiTahun.length > 1
                     ? <Select id="nk-tahun" value={nm.tahun} onChange={(v) => setN('tahun', v)}>{opsiTahun.map((t) => <option key={t} value={t}>{t}</option>)}</Select>
                     : <input id="nk-tahun" className="field ar-input" dir="rtl" lang="ar" value={nm.tahun} maxLength={30} onChange={(e) => setN('tahun', e.target.value)} />}</div>
-                <div><Label htmlFor="nk-penanda" hint="(kaki halaman)">Penanda</Label><input id="nk-penanda" className="field" dir="ltr" value={nm.penanda} maxLength={40} onChange={(e) => setN('penanda', e.target.value)} /></div>
+                <div><Label htmlFor="nk-penanda" hint="(kaki halaman)">Penanda</Label><input id="nk-penanda" className="field" dir="ltr" value={nm.penanda} maxLength={40} onChange={(e) => setN('penanda', e.target.value)} />
+                  {profil.simpanPenanda && (
+                    <p className="mt-1 text-xs text-mute">
+                      {profil.penanda ? (penandaBeda ? `Berbeda dari penanda ${lokasiPenanda}. ` : `Memakai penanda ${lokasiPenanda}. `) : `Belum ada penanda di ${lokasiPenanda === 'akun Anda' ? 'akun Anda' : 'perangkat ini'}. `}
+                      {(penandaBeda && bersihkanPenanda(nm.penanda)) ? <button type="button" className="font-semibold text-soft-ink underline" onClick={simpanPenanda}>Simpan sebagai penanda saya</button> : null}
+                      {profil.penanda && penandaBeda ? <> · <button type="button" className="font-semibold text-soft-ink underline" onClick={() => setN('penanda', profil.penanda)}>Pakai penanda tersimpan</button></> : null}
+                    </p>
+                  )}</div>
                 <div className="sm:col-span-2"><Label htmlFor="nk-b1">Baris kop 1 (madrasah)</Label><input id="nk-b1" className="field ar-input" dir="rtl" lang="ar" value={nm.baris1} maxLength={80} onChange={(e) => setN('baris1', e.target.value)} /></div>
                 <div className="sm:col-span-2"><Label htmlFor="nk-b2">Baris kop 2 (lembaga)</Label><input id="nk-b2" className="field ar-input" dir="rtl" lang="ar" value={nm.baris2} maxLength={80} onChange={(e) => setN('baris2', e.target.value)} /></div>
                 <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" className="mt-1" checked={nm.pegon !== false} onChange={(e) => setN('pegon', e.target.checked)} disabled={!window.Pegon} />
@@ -207,6 +239,11 @@ function Export({ all, toast }) {
             {!chosen.length ? <p className="text-sm text-mute">{catatan ? 'Pilih minimal satu soal.' : 'Pilih minimal satu soal Approved.'}</p> :
               isNaskah ? (
                 <div className="space-y-3 text-sm">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-mute">
+                    <label className="inline-flex items-center gap-2 font-semibold text-ink"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={pvKunci} onChange={(e) => setPvKunci(e.target.checked)} />Tampilkan kunci (merah)</label>
+                    <span>{nkPegon ? 'Teks soal ditampilkan dalam Pegon, sama dengan berkas Word.' : 'Pegon dimatikan: teks soal tampil Latin.'}</span>
+                  </div>
+                  <KertasNaskah naskah={naskah} meta={nm} ubah={ubahPegon} kunci={pvKunci} narasi={nkNarasi} />
                   <p className="font-semibold" dir="rtl" lang="ar">{NK.judulDauri(nm.dawr)}</p>
                   <ul className="divide-y divide-line rounded-xl border border-line">
                     {naskah.bagian.map((bg) => (
@@ -234,7 +271,7 @@ function Export({ all, toast }) {
               isText ? (
                 <pre dir="auto" className="max-h-[360px] overflow-auto whitespace-pre-wrap break-words rounded-xl bg-bg p-4 text-xs leading-relaxed text-ink" style={{ fontFamily: "ui-monospace, Menlo, 'Amiri', monospace" }}>{text}</pre>
               ) : (
-                <div className="max-h-[420px] space-y-4 overflow-auto rounded-xl bg-bg p-4">
+                <div className="max-h-[520px] overflow-auto rounded-xl bg-gray-200 p-2 sm:p-4"><div className="mx-auto max-w-[820px] space-y-4 rounded-sm bg-white p-5 text-black shadow-lg sm:p-8">
                   {chosen.map((q, i) => (
                     <div key={q.id} className="text-sm">
                       <p className={`font-semibold ${isPegon ? 'ar-sm' : ''}`} dir={isPegon ? 'rtl' : undefined}>{i + 1}. {pv(fullQ(q))}</p>
@@ -245,7 +282,7 @@ function Export({ all, toast }) {
                       </>}
                     </div>
                   ))}
-                </div>
+                </div></div>
               )}
           </Section>
         </div>

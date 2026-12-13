@@ -3,7 +3,8 @@ import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
 import 'firebase/compat/firestore';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppCfgCtx, Btn, CatatanCtx, Draft, ErrorBox, Filters, Section, apiErr, applyFilter, callApi, simpanBerkas, useDraftSync } from './ui.jsx';
+import { bersihkanPenanda } from './lib/penandaPengguna.js';
+import { AppCfgCtx, ProfilCtx, Btn, CatatanCtx, Draft, ErrorBox, Filters, Section, apiErr, applyFilter, callApi, simpanBerkas, useDraftSync } from './ui.jsx';
 import * as CD from './lib/cadanganDrive.js';
 import * as DR from './lib/drive.js';
 import { Bt, FALLBACK_CFG, mapelUntuk } from './lib/dasar.js';
@@ -206,6 +207,9 @@ export function AppUstadz({ user, profile }) {
     setTab('compose'); window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const saranCtx = { saran, setSaran, pakaiBab };
+  // Ustadz tidak menyentuh koleksi users: Penanda disimpan di perangkat ini saja.
+  const [penandaLokal, setPenandaLokal] = useState(() => { const d = Draft.read('penandaSaya'); return d && typeof d.penanda === 'string' ? bersihkanPenanda(d.penanda) : ''; });
+  const profilCtx = useMemo(() => ({ penanda: penandaLokal, lokasi: 'perangkat', simpanPenanda: async (v) => { const b = bersihkanPenanda(v); Draft.saveNow('penandaSaya', { penanda: b }); setPenandaLokal(b); } }), [penandaLokal]);
 
   // Dari pembaca kitab ke form soal (sama dengan App): teks kitab terpilih masuk Rujukan Kitab; hasil fakta/analisis dan fokus soal dibawa lewat `kirimanBaca`.
   // Soal TIDAK dibuat otomatis: bentuk dan level dipilih di Penyusunan Soal.
@@ -295,6 +299,7 @@ export function AppUstadz({ user, profile }) {
 
       <main id="konten" tabIndex={-1} className="mx-auto max-w-6xl py-6 outline-none sm:py-8">
         <AppCfgCtx.Provider value={appCfg}>
+        <ProfilCtx.Provider value={profilCtx}>
         <KamusCtx.Provider value={kamusCtx}>
         <SaranCtx.Provider value={saranCtx}>
         <CatatanCtx.Provider value={UT.CATATAN_USTADZ}>
@@ -322,6 +327,7 @@ export function AppUstadz({ user, profile }) {
         </CatatanCtx.Provider>
         </SaranCtx.Provider>
         </KamusCtx.Provider>
+        </ProfilCtx.Provider>
         </AppCfgCtx.Provider>
       </main>
       <KreditKaki className="mx-auto max-w-6xl px-4 pt-2" style={{ paddingBottom: 'calc(2rem + env(safe-area-inset-bottom, 0px))' }} />

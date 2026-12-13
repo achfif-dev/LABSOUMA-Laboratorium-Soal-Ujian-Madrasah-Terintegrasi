@@ -1,5 +1,5 @@
 import { bahasaOtomatis, tampilanDariIsi } from './lib/bahasa.js';
-import { AutoArea, Btn, Draft, ErrorBox, Label, Section, Select, Spin, Uj, apiErr, callApi, useCfg, useDraftSync } from './ui.jsx';
+import { AutoArea, Btn, Draft, ErrorBox, Label, ProfilCtx, Section, Select, Spin, Uj, apiErr, callApi, useCfg, useDraftSync } from './ui.jsx';
 import { Bt, bacaPref, cariKitab, mapelUntuk } from './lib/dasar.js';
 import * as PK from './lib/paket.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -103,6 +103,7 @@ function pulihPaket() {
 
 export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
   const cfg = useCfg();
+  const profil = React.useContext(ProfilCtx);
   const awal = useRef(null); if (awal.current === null) awal.current = pulihPaket();
   const A0 = awal.current;
   const [dawr, setDauri] = useState(() => (A0.dawr !== undefined ? A0.dawr : NK.dauriSah(bacaPref('naskahMeta', { dawr: 1 }).dawr)));
@@ -377,7 +378,8 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
     if (r.faktaDasar) out.push(`Dasar fakta: ${r.faktaDasar}${r.alasanPengecoh ? ` | Mengapa pengecoh salah: ${r.alasanPengecoh}` : ''}`);
     return out;
   };
-  const metaNaskah = useMemo(() => ({ ...NK.META_AWAL, ...bacaPref('naskahMeta', {}), mapelLatin: mapel, kitab: nama, kelasNama: kelas }), [mapel, nama, kelas]);
+  // Penanda milik akun ini (bila sudah diatur) didahulukan atas draf naskahMeta, supaya kaki halaman pratinjau sama dengan berkas yang diunduh dari Export.
+  const metaNaskah = useMemo(() => { const m = { ...NK.META_AWAL, ...bacaPref('naskahMeta', {}), mapelLatin: mapel, kitab: nama, kelasNama: kelas }; if (profil.penanda) m.penanda = profil.penanda; return m; }, [mapel, nama, kelas, profil.penanda]);
   const hapusKembar = () => {
     if (!buangan.length) return;
     const set = new Set(buangan); setHasil((h) => h.filter((x) => !set.has(x.uid)));

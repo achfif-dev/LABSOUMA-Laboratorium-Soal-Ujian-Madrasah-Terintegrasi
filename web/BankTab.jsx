@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Btn, Filters, Label, Select, applyFilter, labelPaket, useAlur, useCfg, useDraftSync } from './ui.jsx';
-import { CheckSquare, Download, Library, ListChecks, Loader2, Pencil, Send, Square, Trash2, X } from 'lucide-react';
+import { CheckSquare, Download, FileText, Library, ListChecks, Loader2, Pencil, Send, Square, Trash2, X } from 'lucide-react';
+import { lazyPanel } from './panelMalas.jsx';
 import { bacaPref } from './lib/dasar.js';
 import * as CS from './lib/cariSoal.js';
 import * as SK from './lib/saringKitab.js';
 import * as PK from './lib/paket.js';
 import { Badge, Empty, Meta, QuestionView, RefArab, SourceLink, TahapChip, TautKitab, refText } from './bersama.jsx';
 import { TeksKitabLipat } from './TeksKitabSorot.jsx';
+
+// Pratinjau Word (kertas Dauri + Pegon) dimuat saat pertama dibuka, bukan bersama tab Bank Soal.
+const PratinjauBank = lazyPanel(() => import('./PratinjauBank.jsx'));
 
 /* ---------- Pilih massal (dipakai Bank Soal dan Soal Saya) ---------- */
 // "terlihat" = soal yang sedang tampil sesuai filter. Pilihan di luar daftar yang tampil TIDAK ikut diproses,
@@ -55,6 +59,7 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
   useDraftSync('bankFilter', f, JSON.stringify(f) === JSON.stringify(FAWAL));
   const [confirm, setConfirm] = useState(null);
   const [kirimBusy, setKirimBusy] = useState('');
+  const [pratinjau, setPratinjau] = useState(null); // daftar soal yang sedang dipratinjau seperti Word, atau null
   const cfg = useCfg();
   const [kata, setKata] = useState(''); // pencarian teks: sengaja tidak disimpan sebagai preferensi
   const list = useMemo(() => CS.saring(applyFilter(all, f, alur), kata), [all, f, kata, alur]);
@@ -95,6 +100,7 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
             )}
             {onKirimTab && q.status === 'approved' && <div className="mt-4 flex flex-wrap gap-2">
               <Btn kind="soft" onClick={() => onKirimTab('export', [q.id])}><Download size={15} />Ke Export</Btn>
+              <Btn kind="soft" onClick={() => setPratinjau([q])}><FileText size={15} />Pratinjau Word</Btn>
               <Btn kind="soft" onClick={() => onKirimTab('fokus', [q.id])}><ListChecks size={15} />Ke Fokus Ujian</Btn>
             </div>}
             {canEdit(q) && <div className="mt-4 flex flex-wrap gap-2">
@@ -110,6 +116,7 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
   );
   return (
     <div className="fade-in space-y-4">
+      {pratinjau && <PratinjauBank soal={pratinjau} onTutup={() => setPratinjau(null)} />}
       <Filters f={f} setF={setF} withStatus count={list.length} qs={all} uid={uid} />
       {(opsiKitab.length > 1 || f.kitab) && (
         <div className="flex flex-wrap gap-3">
@@ -127,6 +134,7 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
       )}
       <BilahPilih pl={pl} total={list.length}>
         <Btn kind="ghost" disabled={pl.dipilih.length !== 1 || !canEdit(pl.dipilih[0])} onClick={() => { const q = pl.dipilih[0]; pl.tutup(); onEdit(q); }}><Pencil size={15} />Edit</Btn>
+        <Btn kind="soft" disabled={!pl.dipilih.length} onClick={() => setPratinjau(pl.dipilih)}><FileText size={15} />Pratinjau Word ({pl.dipilih.length})</Btn>
         {onKirimTab && <Btn kind="soft" disabled={!approvedDipilih.length} onClick={() => { const ids = approvedDipilih.map((q) => q.id); pl.tutup(); onKirimTab('export', ids); }}><Download size={15} />Ke Export ({approvedDipilih.length})</Btn>}
         {onKirimTab && <Btn kind="soft" disabled={!approvedDipilih.length} onClick={() => { const ids = approvedDipilih.map((q) => q.id); pl.tutup(); onKirimTab('fokus', ids); }}><ListChecks size={15} />Ke Fokus Ujian ({approvedDipilih.length})</Btn>}
         {pl.konfirm
@@ -140,6 +148,7 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-soft px-4 py-3 text-sm text-soft-ink">
           <span className="font-medium">{list.filter((q) => q.status === 'approved').length} soal Approved sesuai filter:</span>
           <Btn kind="ghost" onClick={() => onKirimTab('export', list.filter((q) => q.status === 'approved').map((q) => q.id))}><Download size={15} />Kirim ke Export</Btn>
+          <Btn kind="ghost" onClick={() => setPratinjau(list.filter((q) => q.status === 'approved'))}><FileText size={15} />Pratinjau Word</Btn>
           <Btn kind="ghost" onClick={() => onKirimTab('fokus', list.filter((q) => q.status === 'approved').map((q) => q.id))}><ListChecks size={15} />Kirim ke Fokus Ujian</Btn>
         </div>
       )}

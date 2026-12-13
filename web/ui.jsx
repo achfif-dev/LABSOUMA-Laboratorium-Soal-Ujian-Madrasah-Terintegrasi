@@ -144,6 +144,9 @@ const AppCfgCtx = React.createContext(FALLBACK_CFG);
 
 // Catatan wajib pada setiap ekspor ('' untuk tim penyusun; terisi untuk peran Ustadz, yang soalnya tidak ditelaah editor). Lihat web/lib/ustadz.js.
 const CatatanCtx = React.createContext('');
+// Pengaturan milik pengguna yang login: Penanda (kaki halaman naskah). Staf: disimpan di users/{uid} (lokasi 'akun'); Ustadz: di perangkat (lokasi 'perangkat').
+// simpanPenanda null = tidak bisa disimpan di konteks ini.
+const ProfilCtx = React.createContext({ penanda: '', simpanPenanda: null, lokasi: 'akun' });
 
 const useCfg = () => React.useContext(AppCfgCtx);
 
@@ -251,4 +254,4 @@ const denganPegon = (Komp) => function DenganPegon(props) {
   return <div className="p-4 text-sm text-mute" aria-busy="true">Memuat mesin Pegon…</div>;
 };
 
-export { Uj, Draft, useDraftSync, AutoArea, Label, Btn, Select, Section, callApi, apiErr, ERR_TITLES, ErrorBox, Spin, simpanBerkas, layarHp, AlurCtx, AppCfgCtx, CatatanCtx, Filters, applyFilter, labelPaket, useAlur, useCfg, usePegon, denganPegon };
+export { Uj, Draft, useDraftSync, AutoArea, Label, Btn, Select, Section, callApi, apiErr, ERR_TITLES, ErrorBox, Spin, simpanBerkas, layarHp, AlurCtx, AppCfgCtx, CatatanCtx, ProfilCtx, Filters, applyFilter, labelPaket, useAlur, useCfg, usePegon, denganPegon };

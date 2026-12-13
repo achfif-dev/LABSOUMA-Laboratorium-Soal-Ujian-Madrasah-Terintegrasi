@@ -3,7 +3,8 @@ import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
 import 'firebase/compat/firestore';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlurCtx, AppCfgCtx, Btn, Draft, ErrorBox, apiErr, callApi, simpanBerkas, useDraftSync } from './ui.jsx';
+import { bersihkanPenanda } from './lib/penandaPengguna.js';
+import { AlurCtx, AppCfgCtx, ProfilCtx, Btn, Draft, ErrorBox, apiErr, callApi, simpanBerkas, useDraftSync } from './ui.jsx';
 import { bacaHash } from './lib/rujukan.js';
 import { campurKitab, terapkanKiriman } from './lib/pilihanBaca.js';
 import * as NV from './lib/navigasi.js';
@@ -476,6 +477,8 @@ function App({ user, profile }) {
     setTab('compose'); window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const saranCtx = { saran, setSaran, pakaiBab };
+  // Penanda milik akun ini (kaki halaman naskah); dibaca dari profil yang sudah dipantau onSnapshot, ditulis langsung ke users/{uid} (aturan: hanya field penanda).
+  const profilCtx = useMemo(() => ({ penanda: typeof profile.penanda === 'string' ? profile.penanda : '', lokasi: 'akun', simpanPenanda: (v) => firebase.firestore().doc('users/' + user.uid).update({ penanda: bersihkanPenanda(v) }) }), [profile.penanda, user.uid]);
   // Dari alat AI di pembaca kitab (web/AlatTeksKitab.jsx) ke Penyusunan Soal: teks dan rujukan halaman pindah ke form (naskah soal tidak disentuh);
   // hasil ekstrak fakta/analisis dan fokus soal dibawa lewat `kirimanBaca` dan dipasang Compose saat dibuka. Soal TIDAK dibuat otomatis: bentuk, level, dan batas ujian dipilih di sana.
   const kirimDariBaca = (o) => {
@@ -625,7 +628,7 @@ function App({ user, profile }) {
         </aside>
       )}
       <main id="konten" tabIndex={-1} className="mx-auto w-full max-w-6xl py-6 outline-none sm:py-8">
-        <AppCfgCtx.Provider value={appCfg}><AlurCtx.Provider value={alur}>
+        <AppCfgCtx.Provider value={appCfg}><ProfilCtx.Provider value={profilCtx}><AlurCtx.Provider value={alur}>
         <KamusCtx.Provider value={kamusCtx}>
         <SaranCtx.Provider value={saranCtx}>
         {loadErr && <p role="alert" className="mb-4 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{loadErr}</p>}
@@ -667,7 +670,7 @@ function App({ user, profile }) {
         {tab === 'ai' && isAdmin && <AiConfig toast={toast} />}
         </SaranCtx.Provider>
         </KamusCtx.Provider>
-        </AlurCtx.Provider></AppCfgCtx.Provider>
+        </AlurCtx.Provider></ProfilCtx.Provider></AppCfgCtx.Provider>
       </main>
       </div>
       <KreditKaki className="mx-auto max-w-6xl px-4 pt-2" style={{ paddingBottom: 'calc(2rem + env(safe-area-inset-bottom, 0px))' }} />
