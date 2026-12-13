@@ -14,6 +14,7 @@ import * as TP from './lib/tampilan.js';
 import { kamusBersamaMasuk } from './lib/muatPegon.js';
 import * as DUP from './lib/duplikat.js';
 import * as RW from './lib/riwayat.js';
+import * as SB from './lib/suntingBank.js';
 import { susunDasar } from './lib/fakta.js';
 import * as PK from './lib/paket.js';
 import * as SH from './lib/serahTerima.js';
@@ -318,6 +319,33 @@ function App({ user, profile }) {
       kosongkanForm();
       return true;
     } catch (e) { toast(failMsg(e)); return false; } // gagal: isian dan drafnya tetap ada
+  };
+  // Suntingan langsung dari Pratinjau Word di Bank Soal (web/PratinjauBank.jsx): hanya Draft, hanya pertanyaan, opsi, jawaban, dan kunci.
+  // Dibaca ulang dari server dulu (soal bisa sudah berubah atau bukan Draft lagi), lalu ditulis dengan jejak riwayat seperti commit().
+  // Satu per satu, bukan batch besar: aturan Firestore membaca profil peran per dokumen dan batch dibatasi 20 pembacaan akses.
+  const simpanSuntinganBank = async (daftar) => {
+    const ok = []; const gagal = []; const tulis = new Map();
+    for (const { id, perubahan } of daftar) {
+      try {
+        const ref = col.doc(id);
+        const snap = await ref.get();
+        const lama = snap.exists ? snap.data() : null;
+        if (!lama) { gagal.push({ id, pesan: 'Soal sudah tidak ada di server.' }); continue; }
+        if (lama.status !== 'draft') { gagal.push({ id, pesan: 'Status soal sudah bukan Draft, jadi tidak diubah.' }); continue; }
+        const d = SB.dokPembaruan(lama, perubahan);
+        if (!d) { ok.push(id); continue; } // sudah sama dengan isi di server
+        const baru = { ...d, updatedAt: ts() };
+        if (RW.adaPerubahan(lama, { ...lama, ...d })) {
+          const b = db.batch(); b.update(ref, baru); b.set(ref.collection('riwayat').doc(), RW.buatRiwayat(lama, { uid: user.uid, nama: displayName }, ts()));
+          try { await b.commit(); } catch (e) { if (e && e.code === 'permission-denied') await ref.update(baru); else throw e; } // aturan lama belum memuat `riwayat`
+        } else await ref.update(baru);
+        ok.push(id); tulis.set(id, d);
+      } catch (e) { gagal.push({ id, pesan: failMsg(e) }); }
+    }
+    // Soal di daftar "muat lagi" tidak diperbarui snapshot; samakan di sini. (Daftar utama dan milik sendiri sudah live.)
+    if (tulis.size) setExtra((e) => e.map((x) => (tulis.has(x.id) ? { ...x, ...tulis.get(x.id) } : x)));
+    if (ok.length && !gagal.length) toast(`${ok.length} soal Draft tersimpan.`);
+    return { ok, gagal };
   };
   const saveDraft = async () => { if (await commit('draft')) toast('Draft tersimpan (status Draft). Cari di tab Bank Soal.'); };
   // Simpan massal hasil Paket Dauri (Draft atau Pending). Status ai.verifikasi dihitung ulang terhadap segmen sumbernya (kutipan ada di pembahasan).
@@ -650,7 +678,7 @@ function App({ user, profile }) {
           </div>
         )}
         {loaded && tab === 'review' && <Review list={antrian} all={qs} me={me} onApprove={approve} onRevise={revise} />}
-        {loaded && tab === 'bank' && <Bank all={qs} onEdit={edit} onDelete={del} onDeleteMany={delMany} canEdit={canEdit} uid={user.uid} onKirim={kirimPaket} onKirimTab={kirimKeTab} />}
+        {loaded && tab === 'bank' && <Bank all={qs} onEdit={edit} onDelete={del} onDeleteMany={delMany} canEdit={canEdit} uid={user.uid} onKirim={kirimPaket} onKirimTab={kirimKeTab} onSimpanSuntingan={simpanSuntinganBank} />}
         {loaded && tab === 'export' && <Export all={qs} toast={toast} />}
         {tab === 'luar' && <BankLuar me={user} canReview={canReview} isAdmin={isAdmin} toast={toast} />}
         {loaded && tab === 'fokus' && <FokusUjian all={qs} toast={toast} />}

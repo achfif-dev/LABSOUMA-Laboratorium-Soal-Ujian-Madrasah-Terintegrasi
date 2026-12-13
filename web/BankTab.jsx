@@ -52,14 +52,17 @@ export function BilahPilih({ pl, total, children }) {
   );
 }
 
-export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', onKirim, onKirimTab }) {
+export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', onKirim, onKirimTab, onSimpanSuntingan }) {
   const alur = useAlur();
   const FAWAL = { mapel: '', tingkat: '', kelas: '', periode: '', status: 'approved', paket: '', kitab: '', bab: '' };
   const [f, setF] = useState(() => bacaPref('bankFilter', FAWAL));
   useDraftSync('bankFilter', f, JSON.stringify(f) === JSON.stringify(FAWAL));
   const [confirm, setConfirm] = useState(null);
   const [kirimBusy, setKirimBusy] = useState('');
-  const [pratinjau, setPratinjau] = useState(null); // daftar soal yang sedang dipratinjau seperti Word, atau null
+  const [idPratinjau, setIdPratinjau] = useState(null); // id soal yang sedang dipratinjau seperti Word, atau null
+  // Daftar soal pratinjau diturunkan dari `all` (bukan salinan), supaya soal yang baru disimpan dari pratinjau langsung tampil terbaru.
+  const pratinjau = useMemo(() => (idPratinjau ? idPratinjau.map((id) => all.find((q) => q.id === id)).filter(Boolean) : null), [idPratinjau, all]);
+  const setPratinjau = (daftar) => setIdPratinjau(daftar ? daftar.map((q) => q.id) : null);
   const cfg = useCfg();
   const [kata, setKata] = useState(''); // pencarian teks: sengaja tidak disimpan sebagai preferensi
   const list = useMemo(() => CS.saring(applyFilter(all, f, alur), kata), [all, f, kata, alur]);
@@ -98,6 +101,9 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
                 {q.sumberUrl && <p className="mt-1 text-xs text-mute">Sumber: <SourceLink url={q.sumberUrl} /></p>}
               </TeksKitabLipat>
             )}
+            {q.status === 'draft' && canEdit(q) && onSimpanSuntingan && <div className="mt-4 flex flex-wrap gap-2">
+              <Btn kind="soft" onClick={() => setPratinjau([q])}><FileText size={15} />Pratinjau Word (bisa disunting)</Btn>
+            </div>}
             {onKirimTab && q.status === 'approved' && <div className="mt-4 flex flex-wrap gap-2">
               <Btn kind="soft" onClick={() => onKirimTab('export', [q.id])}><Download size={15} />Ke Export</Btn>
               <Btn kind="soft" onClick={() => setPratinjau([q])}><FileText size={15} />Pratinjau Word</Btn>
@@ -116,7 +122,7 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
   );
   return (
     <div className="fade-in space-y-4">
-      {pratinjau && <PratinjauBank soal={pratinjau} onTutup={() => setPratinjau(null)} />}
+      {pratinjau && pratinjau.length > 0 && <PratinjauBank soal={pratinjau} onTutup={() => setIdPratinjau(null)} canEdit={canEdit} onSimpan={onSimpanSuntingan} onEditPenuh={onEdit} />}
       <Filters f={f} setF={setF} withStatus count={list.length} qs={all} uid={uid} />
       {(opsiKitab.length > 1 || f.kitab) && (
         <div className="flex flex-wrap gap-3">
@@ -150,6 +156,12 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
           <Btn kind="ghost" onClick={() => onKirimTab('export', list.filter((q) => q.status === 'approved').map((q) => q.id))}><Download size={15} />Kirim ke Export</Btn>
           <Btn kind="ghost" onClick={() => setPratinjau(list.filter((q) => q.status === 'approved'))}><FileText size={15} />Pratinjau Word</Btn>
           <Btn kind="ghost" onClick={() => onKirimTab('fokus', list.filter((q) => q.status === 'approved').map((q) => q.id))}><ListChecks size={15} />Kirim ke Fokus Ujian</Btn>
+        </div>
+      )}
+      {onSimpanSuntingan && list.some((q) => q.status === 'draft' && canEdit(q)) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-soft px-4 py-3 text-sm text-soft-ink">
+          <span className="font-medium">{list.filter((q) => q.status === 'draft' && canEdit(q)).length} soal Draft Anda sesuai filter:</span>
+          <Btn kind="ghost" onClick={() => setPratinjau(list.filter((q) => q.status === 'draft' && canEdit(q)))}><FileText size={15} />Pratinjau Word (bisa disunting)</Btn>
         </div>
       )}
       {f.status === 'approved' && uid && all.some((q) => q.paket && q.authorUid === uid && (q.status === 'draft' || q.status === 'revision')) && (

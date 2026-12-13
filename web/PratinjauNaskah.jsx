@@ -10,7 +10,7 @@ import { BATAS_SUNTING, bersihkanSuntingan, galatButir, opsiTampil } from './lib
  * bukan tiap huruf, supaya kursor tidak melompat di HP (terutama keyboard Arab/IME). Enter = selesai, Esc = batal. */
 
 // Satu bagian teks yang bisa diketik langsung. DOM dikelola sendiri (bukan oleh React) selama kursor di dalamnya.
-function Teks({ nilai, onSimpan, maks, label, disabled, className = '', warna = '', tempat = '…' }) {
+export function Teks({ nilai, onSimpan, maks, label, disabled, className = '', warna = '', tempat = '…' }) {
   const el = useRef(null); const fokus = useRef(false);
   const awal = useRef(nilai); // React hanya pernah merender nilai awal; sesudahnya DOM disinkronkan manual di bawah
   useLayoutEffect(() => {
@@ -21,7 +21,8 @@ function Teks({ nilai, onSimpan, maks, label, disabled, className = '', warna = 
     const t = el.current; if (!t) return;
     fokus.current = false;
     const v = bersihkanSuntingan(t.textContent, maks);
-    if (v !== nilai) onSimpan(v); else t.textContent = nilai;
+    if (v === nilai) { t.textContent = nilai; return; }
+    if (onSimpan(v) === false) t.textContent = nilai; // ditolak pemanggil: kembalikan tampilan ke nilai terakhir yang sah
   };
   return (
     <span ref={el} role="textbox" aria-label={label} aria-multiline="false" contentEditable={!disabled} suppressContentEditableWarning
@@ -48,40 +49,46 @@ const Nomor = ({ no }) => <span className="font-bold">{no}-</span>;
  * @param {object} p.naskah          hasil NK.susunNaskah: { dawr, bagian:[{kode, judul, butir:[{no, q}]}], total, maks }
  * @param {Map}    p.lookup          uid -> butir hasil paket ({ soal, ... })
  * @param {(uid:string, medan:string, nilai:string)=>void} p.onUbah
- * @param {(uid:string)=>void} p.onHapus
- * @param {(uid:string)=>void} p.onDetail   buka formulir rinci (kutipan, pembahasan, indikator)
+ * @param {(uid:string)=>void} [p.onHapus]   tanpa ini tombol hapus tidak tampil
+ * @param {(uid:string)=>void} [p.onDetail]  buka formulir rinci (kutipan, pembahasan, indikator); tanpa ini tombol pensil tidak tampil
+ * @param {(uid:string)=>boolean} [p.bisa]   false = butir ini hanya-baca (mis. soal bukan Draft); bawaan: semua bisa disunting
+ * @param {string} [p.catatanKaki]           ganti catatan di kaki kertas
+ * @param {boolean} [p.kunci]                bila diberikan, tampilan kunci dikendalikan pemanggil (saklar bawaan disembunyikan); sertakan onKunci bila perlu
  * @param {(uid:string)=>string[]} p.peringatan
  * @param {(uid:string)=>React.ReactNode} p.renderDetail
  */
-export function PratinjauNaskah({ naskah, lookup, meta, onUbah, onHapus, onDetail, peringatan, renderDetail, disabled = false }) {
-  const [kunci, setKunci] = useState(true);
+export function PratinjauNaskah({ naskah, lookup, meta, onUbah, onHapus, onDetail, peringatan, renderDetail, bisa, catatanKaki, kunci: kunciLuar, onKunci, disabled = false }) {
+  const [kunciDalam, setKunciDalam] = useState(true);
+  const kunci = kunciLuar === undefined ? kunciDalam : !!kunciLuar; // terkendali bila pemanggil memberi `kunci` (saklar ada di pemanggil)
+  const setKunci = onKunci || setKunciDalam;
   const m = useMemo(() => ({ ...META_AWAL, ...(meta || {}) }), [meta]);
   const info = [m.mapelLatin || m.mapelNama || '', m.kitab || '', m.kelasNama ? `Kelas ${m.kelasNama}` : ''].filter(Boolean).join(' · ');
 
   const baris = (bg, { no, q }) => {
     if (!q) return <li key={`k${bg.kode}${no}`} className="list-none py-1 text-gray-400"><Nomor no={no} /> <span className="text-sm">(nomor ini masih kosong)</span></li>;
     const uid = q._uid; const r = lookup.get(uid); const b = bentukDari(q);
+    const mati = disabled || (typeof bisa === 'function' && !bisa(uid));
     const galat = galatButir(q); const catatan = peringatan ? peringatan(uid) : [];
     const sunting = (medan) => (v) => onUbah(uid, medan, v);
     const merah = kunci ? 'text-red-600' : '';
-    const aksi = (
+    const aksi = (onDetail || onHapus) && !mati ? (
       <span className="ml-1 inline-flex shrink-0 gap-0.5 align-middle print:hidden" dir="ltr">
-        <button type="button" disabled={disabled} onClick={() => onDetail(uid)} aria-label={`Sunting rinci nomor ${no} (kutipan, pembahasan)`} className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-black"><Pencil size={13} /></button>
-        <button type="button" disabled={disabled} onClick={() => onHapus(uid)} aria-label={`Hapus nomor ${no}`} className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-600"><Trash2 size={13} /></button>
+        {onDetail && <button type="button" onClick={() => onDetail(uid)} aria-label={`Sunting rinci nomor ${no} (kutipan, pembahasan)`} className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-black"><Pencil size={13} /></button>}
+        {onHapus && <button type="button" onClick={() => onHapus(uid)} aria-label={`Hapus nomor ${no}`} className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-600"><Trash2 size={13} /></button>}
       </span>
-    );
+    ) : null;
     let isi;
     if (bg.kode === 'a') {
       isi = (
         <p className="leading-[2.4]">
-          <Nomor no={no} /> (&nbsp;&nbsp;&nbsp;&nbsp;) <Teks nilai={q.pertanyaan || ''} maks={BATAS_SUNTING.pertanyaan} label={`Kalimat soal nomor ${no}`} tempat="tulis soal" disabled={disabled} onSimpan={sunting('pertanyaan')} />{' '}
+          <Nomor no={no} /> (&nbsp;&nbsp;&nbsp;&nbsp;) <Teks nilai={q.pertanyaan || ''} maks={BATAS_SUNTING.pertanyaan} label={`Kalimat soal nomor ${no}`} tempat="tulis soal" disabled={mati} onSimpan={sunting('pertanyaan')} />{' '}
           (
           {opsiTampil(q).map((k, i, arr) => (
             <React.Fragment key={k}>
               {kunci
-                ? <button type="button" disabled={disabled} onClick={() => onUbah(uid, 'kunci', k)} aria-pressed={q.kunci === k} aria-label={`Jadikan opsi ${HURUF_OPSI[k]} kunci jawaban nomor ${no}`} className={`rounded px-0.5 font-bold ${q.kunci === k ? 'bg-red-100 text-red-600 ring-1 ring-red-400' : 'text-gray-500 hover:bg-gray-100'}`}>{HURUF_OPSI[k]}-</button>
+                ? <button type="button" disabled={mati} onClick={() => onUbah(uid, 'kunci', k)} aria-pressed={q.kunci === k} aria-label={`Jadikan opsi ${HURUF_OPSI[k]} kunci jawaban nomor ${no}`} className={`rounded px-0.5 font-bold ${q.kunci === k ? 'bg-red-100 text-red-600 ring-1 ring-red-400' : 'text-gray-500 hover:bg-gray-100'}`}>{HURUF_OPSI[k]}-</button>
                 : <span className="font-bold">{HURUF_OPSI[k]}-</span>}
-              <Teks nilai={(q.opsi || {})[k] || ''} maks={BATAS_SUNTING.opsi} label={`Opsi ${HURUF_OPSI[k]} nomor ${no}`} tempat="opsi" disabled={disabled} warna={q.kunci === k ? merah : ''} onSimpan={sunting(k)} />
+              <Teks nilai={(q.opsi || {})[k] || ''} maks={BATAS_SUNTING.opsi} label={`Opsi ${HURUF_OPSI[k]} nomor ${no}`} tempat="opsi" disabled={mati} warna={q.kunci === k ? merah : ''} onSimpan={sunting(k)} />
               {i < arr.length - 1 ? ' ' : ''}
             </React.Fragment>
           ))}
@@ -95,9 +102,9 @@ export function PratinjauNaskah({ naskah, lookup, meta, onUbah, onHapus, onDetai
         <div>
           <p className="flex flex-wrap items-baseline gap-x-1 leading-[2.4]">
             <Nomor no={no} />
-            <Teks nilai={q.pertanyaan || ''} maks={BATAS_SUNTING.pertanyaan} label={`Kalimat soal nomor ${no}`} tempat="tulis soal" disabled={disabled} onSimpan={sunting('pertanyaan')} />
+            <Teks nilai={q.pertanyaan || ''} maks={BATAS_SUNTING.pertanyaan} label={`Kalimat soal nomor ${no}`} tempat="tulis soal" disabled={mati} onSimpan={sunting('pertanyaan')} />
             {bg.kode === 'c' && soal !== (q.pertanyaan || '') && <span aria-hidden="true">؟</span>}
-            {kunci && <Teks nilai={q.jawaban || ''} maks={BATAS_SUNTING.jawaban} label={`Jawaban nomor ${no}`} tempat="tulis jawaban" disabled={disabled} warna="text-red-600" onSimpan={sunting('jawaban')} />}
+            {kunci && <Teks nilai={q.jawaban || ''} maks={BATAS_SUNTING.jawaban} label={`Jawaban nomor ${no}`} tempat="tulis jawaban" disabled={mati} warna="text-red-600" onSimpan={sunting('jawaban')} />}
             <span aria-hidden="true" className={`mx-1 min-w-[2rem] flex-1 self-end border-b-2 ${garis} border-black`} />
             {kunci && <span className="text-red-600">{rujukanHalaman(q)}</span>}{aksi}
           </p>
@@ -121,7 +128,7 @@ export function PratinjauNaskah({ naskah, lookup, meta, onUbah, onHapus, onDetai
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-mute">
-        <label className="inline-flex items-center gap-2 font-semibold text-ink"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={kunci} onChange={(e) => setKunci(e.target.checked)} />Tampilkan kunci (merah)</label>
+        {kunciLuar === undefined && <label className="inline-flex items-center gap-2 font-semibold text-ink"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={kunci} onChange={(e) => setKunci(e.target.checked)} />Tampilkan kunci (merah)</label>}
         <span>Ketuk teks mana saja untuk menyunting. Selesai = ketuk di luar atau Enter; Esc membatalkan.{kunci ? ' Ketuk huruf opsi untuk mengganti kunci.' : ''}</span>
       </div>
       <div className="overflow-x-auto rounded-xl bg-gray-200 p-2 sm:p-4">
@@ -140,7 +147,7 @@ export function PratinjauNaskah({ naskah, lookup, meta, onUbah, onHapus, onDetai
           ))}
           <footer dir="ltr" className="mt-4 border-t border-gray-300 pt-2 text-center font-sans text-[11px] leading-snug text-gray-500">
             <p><b>{m.penanda}</b></p>
-            <p>Tampilan teks Latin (data sumber). Berkas Word dari tab Export ditulis Pegon bila opsi Pegon menyala, jadi tampilannya bisa berbeda.</p>
+            <p>{catatanKaki || 'Tampilan teks Latin (data sumber). Berkas Word dari tab Export ditulis Pegon bila opsi Pegon menyala, jadi tampilannya bisa berbeda.'}</p>
             <p>Total nilai {naskah.total} dari {naskah.maks}.</p>
           </footer>
         </article>
