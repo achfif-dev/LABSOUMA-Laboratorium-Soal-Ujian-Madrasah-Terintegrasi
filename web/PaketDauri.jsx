@@ -13,6 +13,8 @@ import { DraftNote, SaranCtx, cleanArabic, kitabUntuk, labelTingkat, tingkatAkti
 import { bacaFile, siapkanFoto } from './bacaBerkas.js';
 import { BatasPaket, PemilihKitab } from './panelMalas.jsx';
 import { cakupanEfektif, halamanDiLuarBatas, labelBatas } from './lib/batasUjian.js';
+import { PratinjauNaskah } from './PratinjauNaskah.jsx';
+import { terapkanSuntingan } from './lib/pratinjauNaskah.js';
 
 /* ---------- Paket Dauri: satu naskah IMDA utuh dari materi panjang (teks, berkas, atau banyak foto) ----------
  * Perencana ada di lib/paket.js (murni, bertes). Materi dibagi per segmen <= 6.000 karakter; tiap panggilan AI menyusun <= 6 butir dari satu segmen.
@@ -129,6 +131,7 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
   const [err, setErr] = useState(null);
   const [simpanBusy, setSimpanBusy] = useState(false);
   const [sunting, setSunting] = useState(null);      // uid butir yang sedang disunting
+  const [modeTampil, setModeTampil] = useState('word'); // 'word' = pratinjau naskah yang bisa disunting langsung; 'daftar' = daftar butir (tampilan lama)
   const ctlRef = useRef(null);
   const fileRef = useRef(null); const galeriRef = useRef(null); const kameraRef = useRef(null);
   // Teks segmen sama untuk banyak butir: disimpan sekali (segs) dan dirujuk lewat indeks, supaya draf tidak membengkak.
@@ -355,12 +358,26 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
     const soal = { ...x.soal, pertanyaan: d.pertanyaan.trim(), opsi: adaOpsi ? { ...x.soal.opsi, A: d.A.trim(), B: d.B.trim(), C: d.C.trim() } : x.soal.opsi, kunci: adaOpsi ? d.kunci : '', jawaban: adaOpsi ? '' : d.jawaban.trim(), indikator: d.indikator.trim(), pembahasan: PK.gabungPembahasan(sk.kutipan, d.pembahasan) };
     return { ...x, soal, kutipanStatus: sk.status, diedit: true };
   })); setSunting(null); };
+  // Suntingan langsung dari pratinjau Word: satu medan per kali (soal, opsi, jawaban, kunci). Kutipan/pembahasan tetap lewat formulir rinci (ubahButir).
+  const ubahLangsung = (uid, medan, nilai) => setHasil((h) => h.map((x) => (x.uid === uid ? terapkanSuntingan(x, medan, nilai) : x)));
   const urut = useMemo(() => PK.urutkanSoal(hasil.map((x) => ({ ...x.soal, _uid: x.uid }))), [hasil]);
   const naskah = useMemo(() => NK.susunNaskah(urut, dawr), [urut, dawr]);
   const lookup = useMemo(() => new Map(hasil.map((x) => [x.uid, x])), [hasil]);
   const kemiripan = useMemo(() => PKK.petaKemiripan(hasil), [hasil]);   // uid -> butir lain yang kembar/mirip
   const buangan = useMemo(() => PKK.pilihBuang(hasil).buang, [hasil]);  // butir kembar yang aman dibuang
   const nomorUid = useMemo(() => { const m = new Map(); for (const bg of naskah.bagian) for (const { no, q } of bg.butir) if (q) m.set(q._uid, no); return m; }, [naskah]);
+  const peringatanButir = (uid) => {
+    const r = lookup.get(uid); if (!r) return [];
+    const out = [];
+    if (r.diedit) out.push('Sudah Anda sunting.');
+    if (r.kutipanStatus !== 'cocok' && LABEL_KUTIPAN_STATUS[r.kutipanStatus]) out.push(LABEL_KUTIPAN_STATUS[r.kutipanStatus]);
+    if (r.sikap && r.sikap.status !== 'aman') out.push(`Periksa nada soal: ${r.sikap.temuan.map((t) => t.kata).join(', ')}`);
+    for (const m of kemiripan.get(uid) || []) out.push(`${m.jenis === 'kembar' ? 'Kembar' : 'Mirip'} ${Math.round(m.skor * 100)}% dengan nomor ${nomorUid.get(m.dengan) || '?'}${m.kunciBeda ? ', tetapi kunci jawabannya berbeda: periksa mana yang benar' : ''}.`);
+    for (const c of r.catatan.filter((c) => !/Kutipan|Kunci jatuh/.test(c))) out.push(c);
+    if (r.faktaDasar) out.push(`Dasar fakta: ${r.faktaDasar}${r.alasanPengecoh ? ` | Mengapa pengecoh salah: ${r.alasanPengecoh}` : ''}`);
+    return out;
+  };
+  const metaNaskah = useMemo(() => ({ ...NK.META_AWAL, ...bacaPref('naskahMeta', {}), mapelLatin: mapel, kitab: nama, kelasNama: kelas }), [mapel, nama, kelas]);
   const hapusKembar = () => {
     if (!buangan.length) return;
     const set = new Set(buangan); setHasil((h) => h.filter((x) => !set.has(x.uid)));
@@ -554,6 +571,16 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
           {naskah.peringatan.length > 0 && <ul className="mb-3 space-y-1">{naskah.peringatan.filter((p) => !/halaman kitab/.test(p)).map((p, i) => <li key={i} className="rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn">{p}</li>)}</ul>}
           {buangan.length > 0 && <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn"><span>{buangan.length} butir kembar dengan butir lain di paket ini.</span><Btn kind="soft" className="!text-xs" onClick={hapusKembar} disabled={jalan}>Buang yang kembar</Btn></div>}
           {kurang.length > 0 && <p className="mb-3 rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn">{kurang.length} butir tidak jadi (sudah diulang, kembar dengan butir lain, atau segmennya di luar cakupan). Jalankan paket lagi untuk menambah, atau tulis manual di tab Penyusunan Soal.</p>}
+          <div role="tablist" aria-label="Tampilan hasil" className="mb-3 inline-flex rounded-lg border border-line bg-bg p-0.5 text-xs font-semibold">
+            {[['word', 'Pratinjau Word (bisa disunting)'], ['daftar', 'Daftar butir']].map(([k, t]) => (
+              <button key={k} type="button" role="tab" aria-selected={modeTampil === k} onClick={() => setModeTampil(k)} className={`rounded-md px-3 py-1.5 ${modeTampil === k ? 'bg-brand text-brand-fg' : 'text-mute hover:text-ink'}`}>{t}</button>))}
+          </div>
+          {modeTampil === 'word' ? (
+            <PratinjauNaskah naskah={naskah} lookup={lookup} meta={metaNaskah} disabled={jalan || simpanBusy}
+              onUbah={ubahLangsung} onHapus={hapus} onDetail={(uid) => setSunting(sunting === uid ? null : uid)} peringatan={peringatanButir}
+              renderDetail={(uid) => (sunting === uid && lookup.get(uid) ? <EditButirPaket key={uid} r={lookup.get(uid)} onSimpan={(d) => ubahButir(uid, d)} onBatal={() => setSunting(null)} /> : null)} />
+          ) : (
+            <>
           {naskah.bagian.map((bg) => (
             <div key={bg.kode} className="mb-4">
               <h3 className="mb-2 text-xs font-bold text-ink">{LABEL_BAGIAN[bg.kode]} · {bg.terisi} dari {bg.n} nomor</h3>
@@ -592,6 +619,8 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
               </ol>
             </div>
           ))}
+            </>
+          )}
         </Section>
       )}
     </div>
