@@ -17,6 +17,7 @@ import { adaTanda, tambahTanda, hapusTanda, usulHal, awalDi } from './lib/batasC
 import { urlBukaPdf, urlGambarHalaman } from './lib/cloudinary.js';
 import { persenKursor, kursorDariPosisi } from './lib/gesek.js';
 import useGesekHalaman from './useGesekHalaman.js';
+import { keAwalHalaman } from './lib/gulir.js';
 
 // Pembaca kitab penuh: dipakai untuk MEMBACA saja, tanpa membuat soal. Layar lebar (menutupi seluruh jendela), huruf Arab besar yang bisa diatur,
 // daftar isi yang bisa dicari, lompat ke nomor cetak, dan penyorotan rentang halaman yang dirujuk soal (tautan balik dari Bank Soal/Review).
@@ -69,6 +70,8 @@ export default function PembacaKitab({ Btn, ErrorBox, callApi, apiErr, awal = nu
   const kotorRef = useRef(false);                        // true = ada ketikan koreksi yang belum disimpan
   const kotorIsiRef = useRef(false);                     // true = ada suntingan daftar isi yang belum disimpan. Terpisah dari kotorRef: berpindah halaman TIDAK boleh menanyakan ini, karena penyunting daftar isi dipakai sambil membuka halaman kitab
   const urut = useRef(0);
+  const tampilRef = useRef({ kitabId: '', kursor: 0 }); // halaman yang terakhir tampil: pembeda "pindah halaman" dari muat ulang biasa
+  const gulirRef = useRef(false);                       // true = sesudah halaman baru digambar, gulir ke awalnya
   const urutCari = useRef(0);
   const cariRef = useRef(null);
   const areaRef = useRef(null);
@@ -114,11 +117,14 @@ export default function PembacaKitab({ Btn, ErrorBox, callApi, apiErr, awal = nu
       setHalaman(h); setErr(null);
       onPosisi({ kitabId, seq: kursor });
       setPref((s) => { const n = { ...s, terakhir: { ...s.terakhir, [kitabId]: kursor } }; simpanPengaturanBaca(n); return n; });
-      if (areaRef.current) areaRef.current.scrollTo({ top: 0 });
+      const lalu = tampilRef.current; tampilRef.current = { kitabId, kursor };
+      if (lalu.kitabId === kitabId && lalu.kursor !== kursor) gulirRef.current = true; // tombol, garis posisi, geser, panah, daftar isi, hasil cari, nomor cetak
       pem.halaman(kitabId, kursor + jumlah, kursor + jumlah + 4, total).catch(() => { /* muat awal halaman berikutnya: gagal tidak mengganggu */ });
     }).catch(gagal).finally(() => { if (n === urut.current) setBusy(false); });
   }, [isi, kursor, jumlah]);
 
+  // Dijalankan setelah halaman baru ada di layar (bukan saat tombol diketuk), agar tinggi dokumen sudah sesuai teks barunya.
+  useEffect(() => { if (!gulirRef.current) return; gulirRef.current = false; if (tabAktif) keAwalHalaman(areaRef.current); }, [halaman]);
   const kitab = isi && isi.kitab;
   // Blok teks -> state (ditunda sebentar: saat gagang blok diseret, peristiwa datang berentet). Hanya blok di dalam isi halaman yang dihitung; blok yang runtuh TIDAK menghapus pilihan.
   useEffect(() => {
@@ -294,7 +300,7 @@ export default function PembacaKitab({ Btn, ErrorBox, callApi, apiErr, awal = nu
 
   // ---------- Pembaca ----------
   return (
-    <div className={`fade-in ${bungkus}`}>
+    <div className={`fade-in ${bungkus}`} data-layar-lebar={lebarLayar ? '' : undefined}>
       <div className={`flex flex-wrap items-center gap-1.5 rounded-2xl border border-line bg-surface px-2 py-1.5 shadow-sm sm:gap-2 sm:px-3 sm:py-2 ${lebarLayar ? 'm-2 mb-0' : ''}`} role="toolbar" aria-label="Alat pembaca kitab">
         <Btn kind="ghost" className="!px-3 !py-1.5 !text-xs" onClick={() => { if (!bolehKeluarKitab()) return; setKitabId(''); setSorot(null); onPosisi({ kitabId: '', seq: 0 }); }} aria-label="Kembali ke daftar kitab"><X size={16} /><span className="hidden sm:inline">Kitab lain</span></Btn>
         {kitab && <p className="min-w-0 flex-1 truncate text-sm font-semibold sm:hidden" title={kitab.judulLatin}>{kitab.judulLatin}</p>}
@@ -500,7 +506,8 @@ export default function PembacaKitab({ Btn, ErrorBox, callApi, apiErr, awal = nu
         </section>
       </div>
 
-      <div className={lebarLayar ? 'm-2 mt-0 space-y-2' : 'sticky bottom-2 z-10 space-y-2 sm:static'}>
+      {/* Bilah pindah halaman menempel di bawah layar (HP dan PC). Di PC, saat panel Alat AI terbuka, dibiarkan diam agar panel tidak menutupi teks. */}
+      <div className={lebarLayar ? 'm-2 mt-0 space-y-2' : `sticky bottom-2 z-10 space-y-2 ${panelAi && onKirimSoal ? 'sm:static' : ''}`}>
       {onKirimSoal && panelAi && kitab && !batas && sunting === null && (
         <AlatTeksKitab Btn={Btn} callApi={callApi} apiErr={apiErr} kitab={kitab} kitabId={kitabId} cakupan={cakupan} arab={arab} konteks={konteksSoal} formTerisi={formTerisi}
           onHapusPilihan={() => { setPilihan(null); try { window.getSelection().removeAllRanges(); } catch { /* tidak ada blok */ } }}
