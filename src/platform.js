@@ -139,7 +139,7 @@ export async function authenticateReviewer(req) {
   if (!d || !['editor', 'admin'].includes(d.role)) {
     throw new ApiError(403, 'FORBIDDEN_ROLE', 'Fitur ini hanya untuk editor dan admin.');
   }
-  return { ...u, role: d.role, tahapEditor: tahapDitugaskan(d) };
+  return { ...u, role: d.role, tahapEditor: tahapDitugaskan(d), bolehSetujuiSendiri: d.bolehSetujuiSendiri === true };
 }
 
 /** Membuat/menyegarkan dokumen users/{uid}. Admin pertama berasal dari ADMIN_EMAILS. */

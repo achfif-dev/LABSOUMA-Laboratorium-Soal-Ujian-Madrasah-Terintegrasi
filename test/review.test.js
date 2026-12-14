@@ -205,6 +205,16 @@ test('setujui: hanya editor/admin; Pending saja; editor tidak boleh menyetujui s
   } finally { __setFirebaseForTest(null); }
 });
 
+test('setujui: editor berizin khusus boleh menyetujui soalnya sendiri lewat rute API', async () => {
+  const db = pasang({ 'soal/s2': soalAsli({ authorUid: 'u_editor' }) });
+  db.data['users/u_editor'] = { ...db.data['users/u_editor'], bolehSetujuiSendiri: true };
+  try {
+    const r = await jalan('tok_editor', { aksi: 'setujui', id: 's2', catatan: 'Sudah saya cocokkan manual dengan teks kitab.' });
+    assert.equal(r.code, 200);
+    assert.equal(db.data['soal/s2'].status, 'approved');
+  } finally { __setFirebaseForTest(null); }
+});
+
 test('setujui langsung: catatan dipotong 1000 karakter', async () => {
   const db = fakeDb({ 'soal/s1': soalAsli({ pembahasan: KUTIPAN_PALSU }) });
   await setujui(db, { serverTimestamp: () => 'TS' }, { id: 's1', uid: 'u_editor', nama: 'E', role: 'editor', catatan: 'x'.repeat(1500) });

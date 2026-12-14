@@ -20,6 +20,15 @@ function TahapEditorPilih({ r, onSet, disabled }) {
   );
 }
 
+function IzinSendiriPilih({ r, onSet, disabled }) {
+  return (
+    <label className="mt-1.5 flex items-center gap-1.5 text-xs text-mute">
+      <input type="checkbox" className="h-4 w-4" disabled={disabled} checked={r.bolehSetujuiSendiri === true} onChange={(e) => onSet(r.id, e.target.checked)} aria-label={`Izin menyetujui soal sendiri: ${r.name || r.email}`} />
+      Boleh menyetujui soal sendiri
+    </label>
+  );
+}
+
 /* ---------- Pengguna (admin) ---------- */
 export function UserAdmin({ me, toast }) {
   const [rows, setRows] = useState(null);
@@ -28,12 +37,18 @@ export function UserAdmin({ me, toast }) {
     () => setRows([]),
   ), []);
   const setRole = async (id, role) => {
-    try { await firebase.firestore().doc('users/' + id).update({ role }); toast('Peran diperbarui.'); }
+    // Izin khusus dicabut saat peran berubah, supaya tidak aktif lagi diam-diam bila kelak dijadikan editor kembali.
+    const cabut = role !== 'editor' && rows.some((r) => r.id === id && r.bolehSetujuiSendiri === true);
+    try { await firebase.firestore().doc('users/' + id).update(cabut ? { role, bolehSetujuiSendiri: false } : { role }); toast('Peran diperbarui.'); }
     catch (e) { toast('Gagal mengubah peran.'); }
   };
   const setTahap = async (id, tahapEditor) => {
     try { await firebase.firestore().doc('users/' + id).update({ tahapEditor }); toast('Tahap editor diperbarui.'); }
     catch (e) { toast('Gagal mengubah tahap editor. Pastikan firestore.rules terbaru sudah diterbitkan.'); }
+  };
+  const setIzinSendiri = async (id, bolehSetujuiSendiri) => {
+    try { await firebase.firestore().doc('users/' + id).update({ bolehSetujuiSendiri }); toast(bolehSetujuiSendiri ? 'Izin diberikan. Berlaku paling lambat sekitar satu menit.' : 'Izin dicabut. Berlaku paling lambat sekitar satu menit.'); }
+    catch (e) { toast('Gagal mengubah izin. Pastikan firestore.rules terbaru sudah diterbitkan.'); }
   };
   if (!rows) return <div className="flex justify-center py-16 text-mute"><Loader2 className="spin" /></div>;
   const waiting = rows.filter((r) => r.role === 'pending').length;
@@ -51,6 +66,7 @@ export function UserAdmin({ me, toast }) {
               {Object.entries(ROLE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
             {r.role === 'editor' && <TahapEditorPilih r={r} disabled={r.id === me.uid} onSet={setTahap} />}
+            {r.role === 'editor' && <IzinSendiriPilih r={r} disabled={r.id === me.uid} onSet={setIzinSendiri} />}
             <p className="text-xs text-mute">{r.id === me.uid ? '(Anda) · ' : ''}Terakhir masuk: {(() => { try { const d = r.lastLoginAt && r.lastLoginAt.toDate ? r.lastLoginAt.toDate() : null; return d ? d.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-'; } catch (e) { return '-'; } })()}</p>
           </li>
         ))}
@@ -70,6 +86,7 @@ export function UserAdmin({ me, toast }) {
                   </select>
                   {r.id === me.uid && <span className="ml-2 text-xs text-mute">(Anda)</span>}
                   {r.role === 'editor' && <TahapEditorPilih r={r} disabled={r.id === me.uid} onSet={setTahap} />}
+                  {r.role === 'editor' && <IzinSendiriPilih r={r} disabled={r.id === me.uid} onSet={setIzinSendiri} />}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-xs text-mute">{(() => { try { const d = r.lastLoginAt && r.lastLoginAt.toDate ? r.lastLoginAt.toDate() : null; return d ? d.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-'; } catch (e) { return '-'; } })()}</td>
               </tr>

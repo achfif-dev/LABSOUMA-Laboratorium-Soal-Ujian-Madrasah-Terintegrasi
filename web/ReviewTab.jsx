@@ -20,7 +20,8 @@ const ALASAN_SETUJU = [
   'Temuan telaah AI sudah saya nilai dan tidak perlu diterapkan pada soal ini.',
 ];
 function ReviewCard({ q, onApprove, onRevise, me }) {
-  const own = q.authorUid === me.uid && me.role !== 'admin';
+  const sendiri = q.authorUid === me.uid;
+  const own = sendiri && me.role !== 'admin' && !AL.izinSoalSendiri(me);
   const alur = useAlur();
   const izin = AL.bolehTinjau(me, q, alur); // bukan penentu (server yang menentukan); hanya agar tombol dan pesannya jujur
   const akhir = izin.tahap >= izin.total; // tahap terakhir (atau alur satu tahap): Setujui = Approved
@@ -115,6 +116,7 @@ function ReviewCard({ q, onApprove, onRevise, me }) {
           value={note} onChange={(e) => { setNote(e.target.value); setErr(false); setErrOk(false); }} />
         {err && <p className="mt-1 text-xs font-medium text-bad">Tulis catatan revisi agar penyusun tahu apa yang diperbaiki.</p>}
         {own && <p className="mt-2 text-xs font-medium text-warn">Anda penyusun soal ini. Soal harus ditinjau editor lain.</p>}
+        {sendiri && AL.izinSoalSendiri(me) && <p className="mt-2 text-xs font-medium text-warn">Anda penyusun soal ini. Admin memberi Anda izin meninjau soal sendiri.</p>}
         {!own && terkunci && <p className="mt-2 text-xs font-medium text-warn">{izin.alasan}</p>}
         <div className="mt-3 flex flex-wrap gap-2">
           <Btn kind="primary" disabled={own || terkunci} onClick={setujui}><CheckCircle2 size={16} />{akhir ? 'Setujui Soal' : `Loloskan ke Editor ${izin.tahap + 1}`}</Btn>

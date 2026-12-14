@@ -21,13 +21,14 @@ service cloud.firestore {
       allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
       allow create, delete: if false;
-      // Hanya admin, hanya field role dan tahapEditor (tahap peninjauan 1-3 yang ditugaskan ke editor), dan tidak boleh mengubah akunnya sendiri.
+      // Hanya admin, hanya field role, tahapEditor (tahap peninjauan 1-3 yang ditugaskan ke editor), dan bolehSetujuiSendiri (izin meninjau soal sendiri), dan tidak boleh mengubah akunnya sendiri.
       allow update: if isAdmin()
         && request.auth.uid != uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'tahapEditor'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'tahapEditor', 'bolehSetujuiSendiri'])
         && request.resource.data.role in ['pending', 'penyusun', 'editor', 'admin', 'ustadz', 'nonaktif']
         && (!('tahapEditor' in request.resource.data)
-            || (request.resource.data.tahapEditor is list && request.resource.data.tahapEditor.size() <= 3 && request.resource.data.tahapEditor.hasOnly([1, 2, 3])));
+            || (request.resource.data.tahapEditor is list && request.resource.data.tahapEditor.size() <= 3 && request.resource.data.tahapEditor.hasOnly([1, 2, 3])))
+        && (!('bolehSetujuiSendiri' in request.resource.data) || request.resource.data.bolehSetujuiSendiri is bool);
       // Penanda (kaki halaman naskah ujian) milik pengguna sendiri: staf (penyusun, editor, admin) boleh mengubah HANYA field ini, tidak untuk akun lain
       // dan tidak untuk pending/nonaktif. Ustadz sengaja tidak termasuk (tidak menyentuh koleksi users); penandanya disimpan di perangkat. Field role tidak bisa ikut berubah karena affectedKeys dibatasi ke penanda.
       allow update: if signedIn() && request.auth.uid == uid

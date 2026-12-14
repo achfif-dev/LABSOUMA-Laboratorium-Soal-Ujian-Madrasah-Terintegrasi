@@ -62,7 +62,7 @@ function App({ user, profile }) {
   const db = firebase.firestore();
   const col = db.collection('soal');
   const ts = () => firebase.firestore.FieldValue.serverTimestamp();
-  const me = { uid: user.uid, role: profile.role, tahapEditor: profile.tahapEditor };
+  const me = { uid: user.uid, role: profile.role, tahapEditor: profile.tahapEditor, bolehSetujuiSendiri: profile.bolehSetujuiSendiri };
   // Draf otomatis dipisah per akun. Dijalankan sebelum state di bawah dibaca, dan sekali per akun.
   const drafUid = useRef(null); if (drafUid.current !== user.uid) { Draft.setUser(user.uid); drafUid.current = user.uid; }
   const displayName = user.displayName || user.email;

@@ -108,7 +108,7 @@ const sidikIsiSumber = (q) => createHash('sha256').update(JSON.stringify([q.teks
  * Dengan alur editor bertahap (alur.aktif, jumlah tahap mapel > 1): di tahap sebelum terakhir, "setujui" HANYA meloloskan soal ke
  * editor tahap berikutnya (tetap Pending); status Approved dan gerbang kutipan/uji buta/sumber baru berlaku di tahap terakhir.
  */
-export async function setujui(db, FieldValue, { id, uid, nama, role, catatan, ambilSumber, hosts = DEFAULT_HOSTS, sumberWajib = false, alur = ALUR_BAWAAN, tahapEditor = [] }) {
+export async function setujui(db, FieldValue, { id, uid, nama, role, catatan, ambilSumber, hosts = DEFAULT_HOSTS, sumberWajib = false, alur = ALUR_BAWAAN, tahapEditor = [], bolehSetujuiSendiri = false }) {
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(id)) throw new ApiError(400, 'BAD_REQUEST', 'Id soal tidak valid.');
   const note = String(catatan ?? '').trim().slice(0, 1000);
   const ref = db.doc(`soal/${id}`);
@@ -126,7 +126,7 @@ export async function setujui(db, FieldValue, { id, uid, nama, role, catatan, am
     if (!snap.exists) throw new ApiError(404, 'SOAL_NOT_FOUND', 'Soal tidak ditemukan.');
     const q = snap.data();
     if (q.status !== 'pending') throw new ApiError(409, 'STATUS_BERUBAH', 'Soal ini tidak lagi berstatus Pending (mungkin sudah ditinjau orang lain). Muat ulang daftar.');
-    const izin = bolehTinjau({ uid, role, tahapEditor }, q, alur);
+    const izin = bolehTinjau({ uid, role, tahapEditor, bolehSetujuiSendiri }, q, alur);
     if (!izin.ok) throw new ApiError(403, izin.kode, izin.alasan);
     if (sidikIsiSumber(q) !== sidikIsiSumber(q0)) throw new ApiError(409, 'SOAL_BERUBAH', 'Soal diubah saat diperiksa. Muat ulang lalu coba lagi.');
     const langkah = langkahSetelah(q, alur, 'lolos');
@@ -150,7 +150,7 @@ export async function setujui(db, FieldValue, { id, uid, nama, role, catatan, am
 }
 
 /** Minta revisi satu soal Pending (ke penyusun). Lewat server agar tahap editor ditegakkan; klien tidak lagi menulis status 'revision' langsung. */
-export async function mintaRevisi(db, FieldValue, { id, uid, nama, role, catatan, alur = ALUR_BAWAAN, tahapEditor = [] }) {
+export async function mintaRevisi(db, FieldValue, { id, uid, nama, role, catatan, alur = ALUR_BAWAAN, tahapEditor = [], bolehSetujuiSendiri = false }) {
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(id)) throw new ApiError(400, 'BAD_REQUEST', 'Id soal tidak valid.');
   const note = String(catatan ?? '').trim().slice(0, 1000);
   if (!note) throw new ApiError(422, 'CATATAN_WAJIB', 'Tulis catatan revisi untuk penyusun.');
@@ -161,7 +161,7 @@ export async function mintaRevisi(db, FieldValue, { id, uid, nama, role, catatan
     if (!snap.exists) throw new ApiError(404, 'SOAL_NOT_FOUND', 'Soal tidak ditemukan.');
     const q = snap.data();
     if (q.status !== 'pending') throw new ApiError(409, 'STATUS_BERUBAH', 'Soal ini tidak lagi berstatus Pending (mungkin sudah ditinjau orang lain). Muat ulang daftar.');
-    const izin = bolehTinjau({ uid, role, tahapEditor }, q, alur);
+    const izin = bolehTinjau({ uid, role, tahapEditor, bolehSetujuiSendiri }, q, alur);
     if (!izin.ok) throw new ApiError(403, izin.kode, izin.alasan);
     const langkah = langkahSetelah(q, alur, 'revisi');
     const upd = { status: 'revision', catatan: note, reviewerUid: uid, reviewerName: String(nama || '').slice(0, 120), reviewedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() };

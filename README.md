@@ -11,7 +11,7 @@ Susunan tanpa kartu kredit:
 
 Cloud Functions tidak dipakai karena butuh paket Blaze. Server hanya **satu fungsi Vercel** (`api/gateway.js`) yang meneruskan `/api/<nama>` ke handler di `src/rute/`.
 
-Peran: **pending** (baru daftar), **penyusun**, **editor** (menyetujui atau meminta revisi, tidak untuk soal buatannya sendiri), **admin** (mengelola pengguna dan semua soal), **ustadz** (alat bantu pribadi, lihat bagian Peran Ustadz), **nonaktif**.
+Peran: **pending** (baru daftar), **penyusun**, **editor** (menyetujui atau meminta revisi; soal buatannya sendiri hanya bila admin memberi izin khusus di tab Pengguna), **admin** (mengelola pengguna dan semua soal), **ustadz** (alat bantu pribadi, lihat bagian Peran Ustadz), **nonaktif**.
 
 ## Kondisi aplikasi saat ini (24 Nov 2026)
 

@@ -44,6 +44,9 @@ export function masukAntrean(p, q, alur) {
   return tahapDitugaskan(p).includes(tahapSoal(q, alur));
 }
 
+/** Izin khusus dari admin (tab Pengguna): editor boleh meninjau soal buatannya sendiri. Hanya boolean true yang dihitung. */
+export const izinSoalSendiri = (profil) => !!profil && profil.role === 'editor' && profil.bolehSetujuiSendiri === true;
+
 /**
  * Izin meninjau (menyetujui/meloloskan atau meminta revisi). Dipakai server sebagai penentu dan klien untuk menampilkan tombol.
  * Mengembalikan { ok, kode, alasan, tahap, total }.
@@ -53,7 +56,7 @@ export function bolehTinjau(p, q, alur) {
   if (!p || (p.role !== 'editor' && p.role !== 'admin')) return { ok: false, kode: 'FORBIDDEN_ROLE', alasan: 'Hanya editor atau admin yang boleh meninjau.' };
   const total = jumlahTahap(alur, q.mapel); const tahap = tahapSoal(q, alur); const ctx = { tahap, total };
   if (p.role === 'admin') return { ok: true, ...ctx };
-  if (q.authorUid === p.uid) return { ok: false, kode: 'REVIEW_SENDIRI', alasan: 'Editor tidak boleh menyetujui soal buatannya sendiri.', ...ctx };
+  if (q.authorUid === p.uid && !izinSoalSendiri(p)) return { ok: false, kode: 'REVIEW_SENDIRI', alasan: 'Editor tidak boleh menyetujui soal buatannya sendiri.', ...ctx };
   if (total === 1) return { ok: true, ...ctx };
   if (!tahapDitugaskan(p).includes(tahap)) return { ok: false, kode: 'BUKAN_TAHAPMU', alasan: `Soal ini menunggu editor tahap ${tahap}. Anda tidak ditugaskan di tahap itu.`, ...ctx };
   const lain = (Array.isArray(q.tinjauan) ? q.tinjauan : []).some((x) => x && x.uid === p.uid && x.tahap !== tahap);

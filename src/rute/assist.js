@@ -44,8 +44,8 @@ export default route(async (req) => {
     await enforceRate(`${r.uid}_review`, { perMinute: num('LIMIT_REVIEW_PER_MINUTE', 30), perDay: num('LIMIT_REVIEW_PER_DAY', 1000) });
     const { db, FieldValue } = await firestoreAdmin();
     const alur = await bacaAlur({ ketat: true }); // gagal baca = tolak (jangan melonggarkan pemeriksaan bertingkat)
-    if (req.body.aksi === 'revisi') return mintaRevisi(db, FieldValue, { id: req.body.id, uid: r.uid, nama: r.name || r.email, role: r.role, catatan: req.body.catatan, alur, tahapEditor: r.tahapEditor });
-    return setujui(db, FieldValue, { id: req.body.id, uid: r.uid, nama: r.name || r.email, role: r.role, catatan: req.body.catatan, alur, tahapEditor: r.tahapEditor,
+    if (req.body.aksi === 'revisi') return mintaRevisi(db, FieldValue, { id: req.body.id, uid: r.uid, nama: r.name || r.email, role: r.role, catatan: req.body.catatan, alur, tahapEditor: r.tahapEditor, bolehSetujuiSendiri: r.bolehSetujuiSendiri });
+    return setujui(db, FieldValue, { id: req.body.id, uid: r.uid, nama: r.name || r.email, role: r.role, catatan: req.body.catatan, alur, tahapEditor: r.tahapEditor, bolehSetujuiSendiri: r.bolehSetujuiSendiri,
       hosts: parseList(process.env.KITAB_ALLOWED_HOSTS).length ? parseList(process.env.KITAB_ALLOWED_HOSTS) : DEFAULT_HOSTS, sumberWajib: process.env.SUMBER_WAJIB === '1' });
   }
   const u = await authenticateAuthor(req);
