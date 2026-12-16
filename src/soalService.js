@@ -1,6 +1,7 @@
 // Inti logika: validasi input, system prompt, panggilan AI (OpenAI, Gemini, atau Claude), normalisasi hasil.
 // Dipakai oleh fungsi Vercel di api/ (generate.js, assist.js).
 
+import { blokPegon } from './pegonTerjemah.js';
 import { BENTUK, bentukSah, bentukDari, adaPenanda, OPSI_BENARSALAH } from './bentuk.js';
 import { HALUAN_RINGKAS } from './aswaja.js';
 import { barisOtoritas } from '../web/lib/otoritas.js';
@@ -336,7 +337,7 @@ Rujukan kitab: ${rujukan}${input.bahasa && input.bahasa !== 'ar' ? `\nBahasa tek
 </metadata>
 ${petunjukTarget(bentuk, targetKey)}${blokFaktaTerikat(input.faktaTerikat)}${input.cakupan ? `\n\n${blokBatasMateri(input.cakupan)}${blokDaftarIsi(input.isi)}` : ''}
 
-${petaBlok(input)}<teks_kitab>
+${blokPegon(input.teks)}${petaBlok(input)}<teks_kitab>
 ${input.teks}
 </teks_kitab>${input.cakupan ? '\n\nIngat: soal harus berasal dari bagian teks yang masuk <batas_materi>.' : ''}`;
 }

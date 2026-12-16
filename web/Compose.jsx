@@ -17,6 +17,8 @@ import { siapkanFoto } from './bacaBerkas.js';
 import { FaktaTeks, PemilihKitab, PeriksaRujukan } from './panelMalas.jsx';
 import { cakupanEfektif, periksaRujukanDalamBatas } from './lib/batasUjian.js';
 import { AssistView, ButaView, TelaahView } from './TinjauanView.jsx';
+import { halDariTeks } from './lib/penandaHal.js';
+import { rentangHal } from './lib/perpus.js';
 
 const PegonSoal = denganPegon(PegonSoalInti);
 
@@ -224,12 +226,14 @@ export function Compose({ form, setForm, editingId, onSave, onSend, onReset, toa
     // Teks dari perpustakaan yang terbukti di luar batas ujian ditolak di sini (pasti, tanpa kuota AI). Teks tempelan tetap diperiksa AI lewat cakupan.
     const diLuar = resBatas ? periksaRujukanDalamBatas(resBatas, batasInfo.kitabId, { kitabId: form.kitabId, halId: form.halId, halIdAkhir: form.halIdAkhir }) : { ok: null };
     if (diLuar.ok === false) { setApiError({ code: 'DILUAR_CAKUPAN', message: `${diLuar.alasan} Pilih halaman di dalam batas, atau minta admin mengubah batas ujian di Konfigurasi.` }); return; }
+    const halOto = form.hal || halDariTeks(form.teks); // teks berpenanda halaman: nomor tidak perlu diketik
+    if (halOto !== form.hal) set('hal', halOto);
     setBusy(true); setStatus('loading');
     const ctl = new AbortController(); abortRef.current = ctl;
     try {
       const res = await fetch('/api/generate', {
         method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (await firebase.auth().currentUser.getIdToken()) },
-        body: JSON.stringify({ teks: form.teks, bahasa: bahasaOtomatis(form.teks), nama: form.nama, juz: form.juz, hal: form.hal, tingkat: form.tingkat, kelas: form.kelas, mapel: form.mapel, level: form.level, bentuk: form.bentuk, fokus, kitabId: form.kitabId, cakupan: cakupanTerpilih, ujian: form.periode ? Uj.labelPeriode(cfg, form.tingkat, form.periode) : '', ...(fakta ? { faktaTerikat: faktaTerikatDari(fakta) } : {}) }),
+        body: JSON.stringify({ teks: form.teks, bahasa: bahasaOtomatis(form.teks), nama: form.nama, juz: form.juz, hal: halOto, tingkat: form.tingkat, kelas: form.kelas, mapel: form.mapel, level: form.level, bentuk: form.bentuk, fokus, kitabId: form.kitabId, cakupan: cakupanTerpilih, ujian: form.periode ? Uj.labelPeriode(cfg, form.tingkat, form.periode) : '', ...(fakta ? { faktaTerikat: faktaTerikatDari(fakta) } : {}) }),
       });
       let data = null;
       try { data = await res.json(); } catch (e) {}
@@ -320,13 +324,13 @@ export function Compose({ form, setForm, editingId, onSave, onSend, onReset, toa
       const gambar = await siapkanFoto(file, 2000); // harakat kecil: butuh resolusi lebih tinggi dari foto Pegon (1.600 px)
       const d = await callApi('/api/assist', { aksi: 'fotokitab', gambar });
       const h = d.hasil;
-      setForm((f) => ({ ...f, teks: kAppend && f.teks.trim() ? f.teks.trimEnd() + '\n\n' + h.teks : h.teks }));
+      setForm((f) => ({ ...f, teks: kAppend && f.teks.trim() ? f.teks.trimEnd() + '\n\n' + h.teks : h.teks, hal: h.halaman ? (kAppend && f.teks.trim() ? rentangHal(f.hal, h.halaman) : h.halaman) : f.hal }));
       setFotoInfo({ kualitas: h.kualitas, ragu: h.ragu || [], terpotong: !!h.terpotong });
       patchEx({ kFoto: true });
     } catch (e) { setKErr(apiErr(e)); } finally { setFotoBusy(false); }
   };
   const selesaiKoreksiFoto = () => { patchEx({ kFoto: false }); setFotoInfo(null); };
-  const cleanText = () => setForm((f) => ({ ...f, teks: cleanArabic(f.teks) }));
+  const cleanText = () => setForm((f) => ({ ...f, hal: f.hal || halDariTeks(f.teks), teks: cleanArabic(f.teks) })); // nomor diambil sebelum penanda dibuang
   // Reset Rujukan Kitab: nama, juz, halaman, teks, tautan sumber, dan semua keadaan pengambilan. Naskah soal (pertanyaan, opsi, dst.) tidak disentuh.
   const rujukanTerisi = !!(form.nama || form.juz || form.hal || form.teks || form.sumberUrl || kUrl || kInfo || kErr || ai || fokus);
   const resetRujukan = () => {
@@ -571,7 +575,7 @@ export function Compose({ form, setForm, editingId, onSave, onSend, onReset, toa
               {kitabCocok && kitabCocok.pengarang && <p className="mt-1 text-xs text-mute">Pengarang: {kitabCocok.pengarang}</p>}</div>
             <div className="grid grid-cols-2 gap-3">
               <div><Label htmlFor="juz">Juz / Volume</Label><input id="juz" className="field" placeholder="1" value={form.juz} onChange={(e) => set('juz', e.target.value)} /></div>
-              <div><Label htmlFor="hal">Halaman</Label><input id="hal" className="field" placeholder="8" value={form.hal} onChange={(e) => set('hal', e.target.value)} /></div>
+              <div><Label htmlFor="hal">Halaman</Label><input id="hal" className="field" placeholder="8" value={form.hal} onChange={(e) => set('hal', e.target.value)} />{form.teks.trim() && !form.hal.trim() && <p className="mt-1 text-xs text-warn">Belum ada nomor halaman.</p>}</div>
             </div>
             <div><Label htmlFor="bab" hint="(untuk kisi-kisi)">Bab / Materi</Label>
               <input id="bab" list="daftar-bab" maxLength={120} className="field" placeholder="mis. Bab Thaharah" value={form.bab} onChange={(e) => set('bab', e.target.value)} />

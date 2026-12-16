@@ -7,6 +7,7 @@
 //      (bentuk tiap butir sudah menentukan bagiannya). Jadi satu Dauri cukup 3-4 panggilan untuk materi satu segmen, dan sekitar
 //      satu panggilan per segmen untuk materi panjang, bukan 15-20 panggilan satu soal per satu. Kuota AI harian terbatas (bawaan 60).
 //   3. Sebaran tingkat kesukaran (L1/L2/L3) dibagi per bagian dengan pembulatan sisa terbesar, jadi jumlahnya selalu pas.
+import { pecahPenanda } from './penandaHal.js';
 import { PRESET_DAURI, dauriSah, URUTAN_BAGIAN } from './naskah.js';
 import { rujukanDariHalaman, MAKS_HALAMAN_RUJUKAN, RUJUKAN_KOSONG } from './rujukan.js';
 
@@ -212,7 +213,9 @@ export function labelHalaman(daftar) {
 export function bagiTeks(sumber, maks = MAKS_SEGMEN) {
   const halaman = (typeof sumber === 'string' ? [{ teks: sumber, hal: '' }] : (Array.isArray(sumber) ? sumber : []))
     .map((p) => ({ teks: String((p && p.teks) || '').replace(/\r/g, '').trim(), hal: String((p && p.hal) || '').trim() }))
-    .filter((p) => p.teks);
+    .filter((p) => p.teks)
+    // Sumber tanpa nomor tetapi berpenanda halaman (tempelan/berkas): dipecah per halaman.
+    .flatMap((p) => (p.hal ? [p] : pecahPenanda(p.teks)));
   const total = halaman.reduce((n, p) => n + p.teks.length, 0);
   if (!total) return [];
   const k = Math.max(1, Math.ceil(total / maks));

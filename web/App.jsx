@@ -321,7 +321,7 @@ function App({ user, profile }) {
       return true;
     } catch (e) { toast(failMsg(e)); return false; } // gagal: isian dan drafnya tetap ada
   };
-  // Suntingan langsung dari Pratinjau Word di Bank Soal (web/PratinjauBank.jsx): hanya Draft, hanya pertanyaan, opsi, jawaban, dan kunci.
+  // Suntingan langsung dari Pratinjau Word di Bank Soal (web/PratinjauBank.jsx): hanya Draft, hanya pertanyaan, opsi, jawaban, kunci, dan halaman.
   // Dibaca ulang dari server dulu (soal bisa sudah berubah atau bukan Draft lagi), lalu ditulis dengan jejak riwayat seperti commit().
   // Satu per satu, bukan batch besar: aturan Firestore membaca profil peran per dokumen dan batch dibatasi 20 pembacaan akses.
   const simpanSuntinganBank = async (daftar) => {

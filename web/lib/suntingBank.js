@@ -12,6 +12,10 @@ export const bisaSuntingPratinjau = (q, canEdit) => !!q && q.status === 'draft' 
 
 /** Menerapkan satu suntingan Latin ke soal (objek soal Firestore, bukan butir paket). Mengembalikan objek soal baru, atau yang sama bila tidak berubah. */
 export function sunting(q, medan, nilai) {
+  if (medan === 'hal') {
+    const hal = String(nilai ?? '').slice(0, 20); // batas panjang di aturan Firestore
+    return hal === String((q || {}).hal || '') ? q : { ...q, hal };
+  }
   const r = terapkanSuntingan({ soal: q }, medan, nilai);
   return r && r.soal ? r.soal : q;
 }
@@ -25,6 +29,7 @@ const sama = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 export function bidangBerubahPratinjau(asli, baru) {
   const out = {};
   if (String((asli || {}).pertanyaan || '') !== String((baru || {}).pertanyaan || '')) out.pertanyaan = String((baru || {}).pertanyaan || '');
+  if (String((asli || {}).hal || '') !== String((baru || {}).hal || '').trim()) out.hal = String((baru || {}).hal || '').trim();
   const oa = { ...((asli || {}).opsi || {}) }; const ob = { ...((baru || {}).opsi || {}) };
   if (MEDAN_OPSI.some((k) => String(oa[k] || '') !== String(ob[k] || ''))) out.opsi = { ...oa, ...ob };
   if (String((asli || {}).jawaban || '') !== String((baru || {}).jawaban || '')) out.jawaban = String((baru || {}).jawaban || '');
@@ -40,7 +45,7 @@ export function bidangBerubahPratinjau(asli, baru) {
  */
 export function dokPembaruan(lama, perubahan) {
   const p = perubahan || {}; const d = {};
-  for (const k of ['pertanyaan', 'jawaban', 'kunci']) if (k in p && !sama(p[k], (lama || {})[k] ?? '')) d[k] = p[k];
+  for (const k of ['pertanyaan', 'jawaban', 'kunci', 'hal']) if (k in p && !sama(p[k], (lama || {})[k] ?? '')) d[k] = p[k];
   if ('opsi' in p && !sama(p.opsi, (lama || {}).opsi || {})) d.opsi = { ...((lama || {}).opsi || {}), ...p.opsi };
   if (!Object.keys(d).length) return null;
   const ai = (lama || {}).ai;

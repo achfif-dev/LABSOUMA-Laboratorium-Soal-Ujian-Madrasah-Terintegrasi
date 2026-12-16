@@ -227,10 +227,10 @@ export const SourceLink = ({ url }) => (/^https:\/\//.test(url || '')
   ? <a href={url} target="_blank" rel="noopener noreferrer" className="break-all underline">{url}</a> : null);
 
 /* Membersihkan teks salinan Maktabah Syamilah: penanda halaman [ص: ١٢], nomor catatan kaki, tatwil, karakter tak terlihat. */
-export const cleanArabic = (t) => String(t || '')
+export const cleanArabic = (t, { simpanPenanda = false } = {}) => String(t || '')
   .replace(/[​-‏‪-‮⁦-⁩﻿]/g, '')
   .replace(/ـ/g, '')
-  .replace(/\[\s*(?:ص|ج)?\s*[:：]?\s*[\d٠-٩]+(?:\s*[\/:]\s*[\d٠-٩]+)?\s*\]/g, '')
+  .replace(/\[\s*(?:ص|ج)?\s*[:：]?\s*[\d٠-٩]+(?:\s*[\/:]\s*[\d٠-٩]+)?\s*\]/g, (m) => (simpanPenanda && /^\[\s*ص\s*[\d٠-٩]+\s*\]$/.test(m) ? m : ''))
   .replace(/\(\s*[\d٠-٩]{1,2}\s*\)/g, '')
   .replace(/[ \t ]+/g, ' ')
   .split('\n').map((l) => l.trim()).join('\n')

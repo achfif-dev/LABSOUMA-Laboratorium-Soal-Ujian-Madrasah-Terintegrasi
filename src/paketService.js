@@ -6,6 +6,7 @@
 //   - Pilihan ganda dan melanjutkan memakai TIGA opsi (أ ب ج) seperti template.
 //   - Tiap butir wajib membawa `kutipan_kitab`: salinan persis dari teks. Server mencocokkannya dengan teks; yang tidak cocok dibuang
 //     dan butirnya ditandai, jadi naskah kunci tidak pernah memuat "kutipan" karangan model.
+import { blokPegon } from './pegonTerjemah.js';
 import { ApiError, getClient, getModel, clean, cleanLine, teksProblem, resolveBahasa, resolveTingkat, resolveLevel, toApiError, periksaPenolakan, TOOL_TOLAK, MAX_TEKS, bersihkanFakta, periksaFaktaTerikat } from './soalService.js';
 import { KERANGKA_ASWAJA } from './aswaja.js';
 import { sistemBaca, blokPemahaman } from './pemahamanKitab.js';
@@ -185,7 +186,7 @@ Rujukan kitab: ${rujukan}${input.bahasa && input.bahasa !== 'ar' ? `\nBahasa tek
 Daftar permintaan:
 ${daftar}${blokHindari(input.hindari)}${input.cakupan ? `\n\n${blokBatasMateri(input.cakupan, { jamak: true })}${blokDaftarIsi(input.isi)}` : ''}${petaPaket(input)}
 
-<teks_kitab>
+${blokPegon(input.teks)}<teks_kitab>
 ${input.teks}
 </teks_kitab>${input.cakupan ? '\n\nIngat: setiap butir harus berasal dari bagian teks yang masuk <batas_materi>.' : ''}`;
 }

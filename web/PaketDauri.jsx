@@ -1,4 +1,5 @@
 import { bahasaOtomatis, tampilanDariIsi } from './lib/bahasa.js';
+import { halKutipan, pecahPenanda } from './lib/penandaHal.js';
 import { AutoArea, Btn, Draft, ErrorBox, Label, ProfilCtx, Section, Select, Spin, Uj, apiErr, callApi, useCfg, useDraftSync } from './ui.jsx';
 import { Bt, bacaPref, cariKitab, mapelUntuk } from './lib/dasar.js';
 import * as PK from './lib/paket.js';
@@ -201,7 +202,7 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
         t = await file.text();
         if (/\.html?$/i.test(file.name)) t = new DOMParser().parseFromString(t, 'text/html').body.textContent || '';
       }
-      t = cleanArabic(t);
+      t = cleanArabic(t, { simpanPenanda: true }); // penanda halaman dipakai perencana paket
       if (!t) { setErr({ code: 'FILE', message: 'Berkas kosong.' }); return; }
       setTeks((x) => (x.trim() ? x.trimEnd() + '\n\n' + t : t));
       toast(`Teks dari ${file.name} ditambahkan.`);
@@ -222,7 +223,7 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
         const d = await panggilSabar('/api/assist', { aksi: 'fotokitab', gambar, penuh: true }, ctl.signal, { onTunggu: (s) => setFotoStatus(`Menunggu batas permintaan (${s} detik)...`) });
         const h = d.hasil; n++;
         const nomor = /^\d+$/.test(halMulai.trim()) ? String(Number(halMulai.trim()) + n - 1) : '';
-        setFoto((f) => [...f, { id: Date.now() + '-' + i, nama: daftar[i].name || `Foto ${n}`, teks: h.teks, hal: nomor, kualitas: h.kualitas, ragu: h.ragu || [] }]);
+        setFoto((f) => [...f, { id: Date.now() + '-' + i, nama: daftar[i].name || `Foto ${n}`, teks: h.teks, hal: h.halaman || nomor, kualitas: h.kualitas, ragu: h.ragu || [] }]);
       }
     } catch (e) { const x = apiErr(e); if (x) setErr(x); } finally { setJalan(false); setFotoStatus(''); ctlRef.current = null; }
   };
@@ -297,7 +298,9 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
       const h = d.hasil;
       for (const b of h.butir) {
         const kode = tugas.spek[b.indeks].bagian;
-        kumpul.push({ uid: `${tugas.id}-${b.indeks}-${kumpul.length}`, bagian: kode, soal: b.soal, segmenTeks: seg.teks, segmenHal: seg.hal, kutipanStatus: b.kutipanStatus, sikap: b.sikap, catatan: b.catatan, model: h.model, segmen: tugas.segmen, spek: tugas.spek[b.indeks],
+        // Segmen bisa memuat beberapa halaman: cari halaman tempat kutipan butir ini berada.
+        const halButir = halKutipan(b.kutipan, sumber.flatMap((x) => (x.hal ? [x] : pecahPenanda(x.teks)))) || seg.hal || halMulai.trim();
+        kumpul.push({ uid: `${tugas.id}-${b.indeks}-${kumpul.length}`, bagian: kode, soal: b.soal, segmenTeks: seg.teks, segmenHal: halButir, kutipanStatus: b.kutipanStatus, sikap: b.sikap, catatan: b.catatan, model: h.model, segmen: tugas.segmen, spek: tugas.spek[b.indeks],
           ...jejakFaktaButir(b, faktaTugas) });
       }
       if (h.butir.length) segmenAda.add(tugas.segmen);

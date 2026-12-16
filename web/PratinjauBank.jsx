@@ -192,6 +192,19 @@ export default function PratinjauBank({ soal, onTutup, canEdit, onSimpan, onEdit
         {ragu.length > 0 && <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-xs leading-relaxed text-warn"><b>{ragu.length} kata diragukan mesin Pegon:</b> {ragu.map((x) => x.kata).join(', ')}. {suntingPegon ? 'Koreksi langsung di kolom Pegon, atau periksa di tab Pegonizer.' : 'Periksa di tab Pegonizer.'}</p>}
         {naskah.peringatan.map((t, i) => <p key={i} role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn">{t}</p>)}
         {naskah.tidakDipakai.length > 0 && <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn">{naskah.tidakDipakai.length} soal tidak masuk naskah: {naskah.tidakDipakai.slice(0, 3).map((x) => x.alasan).join('; ')}{naskah.tidakDipakai.length > 3 ? '…' : ''}</p>}
+        {bisaEdit && (
+          <details className="rounded-lg border border-line px-3 py-2 text-sm">
+            <summary className="cursor-pointer font-semibold">Halaman kitab per soal{(() => { const n = daftar.filter((q) => idBisa.has(q.id) && !String(q.hal || '').trim()).length; return n ? ` · ${n} belum diisi` : ''; })()}</summary>
+            <div className="mt-2 space-y-2">
+              {daftar.map((q, i) => (idBisa.has(q.id) ? (
+                <label key={q.id} className="flex items-center gap-2 text-xs">
+                  <span className="min-w-0 flex-1 truncate">{i + 1}. {q.pertanyaan}</span>
+                  <input className="field !w-24 !py-1.5" maxLength={20} placeholder="hal." aria-label={`Halaman kitab soal ${i + 1}`} value={q.hal || ''} disabled={simpanBusy} onChange={(e) => ubahLatin(q.id, 'hal', e.target.value)} />
+                </label>
+              ) : null))}
+            </div>
+          </details>
+        )}
         <div className={bisaEdit && tampil === 'dua' ? 'grid items-start gap-4 lg:grid-cols-2' : ''}>
           {bisaEdit && tampil !== 'pegon' && (
             <section aria-label="Sunting soal dalam Latin" className="min-w-0">
