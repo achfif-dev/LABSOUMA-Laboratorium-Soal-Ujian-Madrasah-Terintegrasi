@@ -23,6 +23,7 @@ export const RUTE = {
   'drive-client': () => import('../src/rute/drive-client.js'),
   'generate': () => import('../src/rute/generate.js'),
   'kitab': () => import('../src/rute/kitab.js'),
+  'kuota': () => import('../src/rute/kuota.js'),
   'session': () => import('../src/rute/session.js'),
   'soal-luar': () => import('../src/rute/soal-luar.js'),
 };

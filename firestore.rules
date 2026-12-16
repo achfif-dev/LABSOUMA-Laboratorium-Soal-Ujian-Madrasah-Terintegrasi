@@ -18,6 +18,8 @@ service cloud.firestore {
     function isUstadz() { return hasProfile() && role() == 'ustadz'; }
 
     match /users/{uid} {
+      // Pengaturan kuota AI per akun (kuotaHarian, kuotaBonus, kuotaDiubahOleh, kuotaDiubahAt) hanya ditulis server lewat /api/kuota (Admin SDK):
+      // aturan update di bawah sengaja tidak mengizinkan field itu, jadi klien (termasuk admin) tidak bisa mengubahnya langsung.
       allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
       allow create, delete: if false;

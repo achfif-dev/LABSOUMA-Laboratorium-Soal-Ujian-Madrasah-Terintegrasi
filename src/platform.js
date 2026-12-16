@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { ApiError, toApiError } from './soalService.js';
 import { tahapDitugaskan } from './alurSoal.js';
 import { STAFF, AUTHORS, parseList, initialRole, domainAllowed, rateDecision, shouldPromote, refundable, refundState } from './access.js';
+import { KUOTA_DOC, bersihkanConfig, terapkanKuota } from './kuota.js';
 
 export const num = (name, def) => { const n = Number(process.env[name]); return Number.isFinite(n) && n > 0 ? n : def; };
 export const aiLimits = () => ({ perMinute: num('LIMIT_PER_MINUTE', 5), perDay: num('LIMIT_PER_DAY', 60) });
@@ -15,16 +16,22 @@ export const GLOBAL_USTADZ_ID = 'global_ai_ustadz';
 export const ustadzLimits = () => ({ perMinute: num('LIMIT_USTADZ_PER_MINUTE', 3), perDay: num('LIMIT_USTADZ_PER_DAY', 15) });
 export const globalUstadzLimits = () => ({ perMinute: 1_000_000, perDay: num('LIMIT_USTADZ_GLOBAL_PER_DAY', 300) });
 export const kitabUstadzLimits = () => ({ perMinute: num('LIMIT_USTADZ_KITAB_PER_MINUTE', 5), perDay: num('LIMIT_USTADZ_KITAB_PER_DAY', 50) });
-/** Kolam plafon harian AI untuk satu peran: id dokumen rate/{id}, batas, dan batas per pengguna. */
+/** Kolam plafon harian AI untuk satu peran: id dokumen rate/{id}, batas, dan batas per pengguna. Batas di sini = bawaan environment;
+ *  batas yang dipakai saat menegakkan kuota (sudah memperhitungkan pengaturan admin di aplikasi) dihitung di enforceAi. */
 export const aiPool = (role) => (role === 'ustadz'
-  ? { id: GLOBAL_USTADZ_ID, global: globalUstadzLimits(), user: ustadzLimits(), pesan: 'Kuota AI harian untuk ustadz sudah habis. Coba lagi besok, atau minta admin menaikkan LIMIT_USTADZ_GLOBAL_PER_DAY.' }
-  : { id: GLOBAL_AI_ID, global: globalAiLimits(), user: aiLimits(), pesan: 'Kuota AI harian seluruh madrasah sudah habis. Coba lagi besok, atau minta admin menaikkan LIMIT_GLOBAL_PER_DAY.' });
+  ? { id: GLOBAL_USTADZ_ID, global: globalUstadzLimits(), user: ustadzLimits(), pesan: 'Kuota AI harian untuk ustadz sudah habis. Coba lagi besok, atau minta admin menaikkan plafon ustadz di menu Dasbor.' }
+  : { id: GLOBAL_AI_ID, global: globalAiLimits(), user: aiLimits(), pesan: 'Kuota AI harian seluruh madrasah sudah habis. Coba lagi besok, atau minta admin menaikkan plafon harian di menu Dasbor.' });
+/** Nilai bawaan kuota dari environment (LIMIT_*), per kelompok kuota; dipakai bila admin belum mengaturnya dari aplikasi. */
+export const bawaanKuotaEnv = () => ({
+  tim: { perMinute: aiLimits().perMinute, perDay: aiLimits().perDay, globalPerDay: globalAiLimits().perDay },
+  ustadz: { perMinute: ustadzLimits().perMinute, perDay: ustadzLimits().perDay, globalPerDay: globalUstadzLimits().perDay },
+});
 export const kitabLimitsFor = (role) => (role === 'ustadz' ? kitabUstadzLimits() : kitabLimits());
 export const kitabLimits = () => ({ perMinute: num('LIMIT_KITAB_PER_MINUTE', 10), perDay: num('LIMIT_KITAB_PER_DAY', 200) });
 
 /* ------------------------------------------------------------- Firebase Admin */
 let fb = null;
-export const __setFirebaseForTest = (x) => { fb = x; peranCache.clear(); };
+export const __setFirebaseForTest = (x) => { fb = x; peranCache.clear(); kuotaCache = null; };
 
 function serviceAccount() {
   const raw = String(process.env.FIREBASE_SERVICE_ACCOUNT || '').trim();
@@ -59,6 +66,28 @@ const TTL_PERAN_USANG_MS = 10 * 60 * 1000;
 const MAKS_PERAN = 500;
 const ttlPeran = () => { const n = Number(process.env.ROLE_CACHE_SECONDS); return (Number.isFinite(n) && n >= 0 ? n : 60) * 1000; };
 export const kosongkanCachePeran = (uid) => { if (uid) peranCache.delete(uid); else peranCache.clear(); };
+
+/* ------------------------------------------------- Pengaturan kuota dari aplikasi (config/kuota) */
+// Satu dokumen kecil, dibaca paling sering sekali per menit per instance. Gagal baca (mis. kuota baca Firestore habis) TIDAK boleh
+// mematikan AI: dipakai nilai terakhir yang diketahui, atau bawaan environment bila belum pernah terbaca; dicoba lagi 10 detik kemudian.
+const TTL_KUOTA_MS = 60 * 1000;
+let kuotaCache = null; // { at, cfg }
+export const kosongkanCacheKuota = () => { kuotaCache = null; };
+export async function kuotaConfig({ now = Date.now() } = {}) {
+  if (kuotaCache && now - kuotaCache.at < TTL_KUOTA_MS) return kuotaCache.cfg;
+  try {
+    const { db } = await firebase();
+    const snap = await denganBatasWaktu(db.doc(KUOTA_DOC).get());
+    const cfg = bersihkanConfig(snap.exists ? snap.data() : null);
+    kuotaCache = { at: now, cfg };
+    return cfg;
+  } catch (e) {
+    console.error('[kuota] gagal membaca config/kuota, memakai nilai terakhir atau bawaan environment:', e?.code ?? e?.message);
+    const cfg = kuotaCache ? kuotaCache.cfg : bersihkanConfig(null);
+    kuotaCache = { at: now - TTL_KUOTA_MS + 10_000, cfg };
+    return cfg;
+  }
+}
 export const BATAS_WAKTU_FIRESTORE_MS = 9000; // di bawah batas fungsi Vercel: lebih baik galat 503 yang jelas daripada 504 tanpa pesan
 
 /** Jalankan janji Firestore dengan batas waktu; lewat batas -> galat 503 yang menjelaskan kemungkinan penyebabnya. */
@@ -178,10 +207,15 @@ export async function enforceRate(docId, limits, { pesanHarian } = {}) {
   }));
 }
 
-/** Kuota AI: batas per pengguna lalu plafon harian kolam peran (tim atau ustadz). Bila plafon penuh, hitungan pengguna dikembalikan. */
+/** Kuota AI: batas per pengguna lalu plafon harian kolam peran (tim atau ustadz). Bila plafon penuh, hitungan pengguna dikembalikan.
+ *  Batas = pengaturan admin di aplikasi (config/kuota + pengaturan akun di users/{uid}) bila ada, selain itu bawaan environment. */
 export async function enforceAi(uid, role) {
-  const pool = aiPool(role);
-  await enforceRate(uid, pool.user);
+  const now = Date.now();
+  const cfg = await kuotaConfig({ now });
+  let akun = null;
+  try { akun = await bacaPeran(uid, { now }); } catch { /* profil tak terbaca: pakai batas peran */ }
+  const pool = terapkanKuota(aiPool(role), role, cfg, akun, now, bawaanKuotaEnv());
+  await enforceRate(uid, pool.user, { pesanHarian: 'Kuota AI harian Anda habis. Coba lagi besok, atau minta admin menambah kuota akun Anda.' });
   try {
     await enforceRate(pool.id, pool.global, { pesanHarian: pool.pesan });
   } catch (e) { await refundRate(uid); throw e; }

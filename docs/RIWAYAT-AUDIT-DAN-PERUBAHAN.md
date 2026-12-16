@@ -1839,3 +1839,28 @@ Kamus 752 istilah (16 fan), analisis pertanyaan deterministik, disiplin baru bal
 
 ## 22 Nov 2026: pemilih kitab otomatis dan indeks pencarian lintas kitab
 Tanya Kitab tanpa pilihan kitab dulu mencari di empat kitab pertama menurut abjad. Sekarang: (1) pemilih otomatis dari nama kitab dan bidang ilmu pertanyaan (`web/lib/pilihKitab.js`, sampai 6 kitab, dinyatakan di hasil bila tanpa isyarat); (2) indeks lintas kitab (`web/lib/indeksGlobal.js`, `src/kitabGlobal.js`, panel di menu Perpustakaan) yang menunjuk kitab menurut kata kunci rencana pencarian di seluruh perpustakaan, dengan kembali ke pemilih otomatis bila indeks belum ada atau gagal. Pencarian per kitab juga berjalan serentak. Rincian dan batas: `docs/SKEMA-KITAB.md`, bagian "Indeks pencarian lintas kitab".
+
+## [Perubahan] Kuota AI bisa diatur dari aplikasi, global dan per akun (16 Desember 2026)
+Permintaan: kuota AI (global dan per akun) dapat diedit dari dalam aplikasi, dan kuota tiap akun bisa ditambah atau dikurangi. Sebelumnya batas hanya dari environment variable (`LIMIT_*`) dan Dasbor hanya menampilkan pemakaian; mengubahnya perlu Redeploy dan tidak ada pengaturan per akun.
+
+**Rancangan.**
+- Global per kelompok (tim, ustadz): dokumen `config/kuota` `{tim:{perMinute,perDay,globalPerDay}, ustadz:{...}}`. Bidang kosong memakai bawaan environment, jadi aplikasi tetap jalan tanpa dokumen ini.
+- Per akun: field `kuotaHarian` (batas tetap pengganti bawaan peran) dan `kuotaBonus {dayKey, jumlah}` (tambah/kurang khusus hari itu, WIB) di `users/{uid}`. Batas efektif = (`kuotaHarian` atau bawaan peran) + bonus hari ini, minimal 0. Dipilih field di profil (bukan peta di `config/kuota`) karena profil sudah dibaca dan dicache oleh autentikasi, jadi penegakan tidak menambah bacaan Firestore.
+- Hitungan pemakaian tetap di `rate/{id}`; yang berubah hanya BATAS yang dibandingkan (`enforceAi`).
+
+**Perubahan.**
+- `src/kuota.js` (baru, murni): pembersihan dan validasi ketat, gabung patch, batas efektif, validasi dan penerapan pengaturan akun.
+- `src/platform.js`: `kuotaConfig()` (cache 60 detik; gagal baca = nilai terakhir atau bawaan environment, dicoba lagi 10 detik kemudian), `bawaanKuotaEnv()`, `enforceAi` memakai batas efektif; pesan plafon penuh menunjuk ke menu Dasbor.
+- `src/rute/kuota.js` (baru, terdaftar di `api/gateway.js`): `/api/kuota` khusus admin, aksi `simpan-global` dan `atur-akun` (batas tetap, tambah/kurang hari ini, kembalikan). Transaksi Firestore, isi diperiksa sebelum jatah ubah terpakai, cache peran dan dasbor dikosongkan.
+- `src/adminStats.js`: dasbor memakai batas efektif per akun, baris membawa `bawaan`, `tetap`, `bonus`; respons penuh membawa blok `pengaturan` (nilai efektif, bawaan environment, penanda "diatur dari aplikasi").
+- `web/KuotaEditor.jsx` (baru) dan `web/Dasbor.jsx`: bagian **Atur kuota AI** dan tombol **Atur** per akun (tabel dan daftar di HP); peringatan plafon menunjuk ke formulir.
+- `firestore.rules`: hanya komentar; aturan sengaja tidak membuka field kuota bagi klien.
+- Tes: `test/kuotaAtur.test.js` (23 tes: logika, penegakan, rute, dasbor, keamanan aturan, UI).
+
+**Perbaikan ikutan.** Dokumen rate fitur lain (`uid_periksa`, `uid_kitabocr`, `uid_soalluar`, `uid_uji`, dan `uid_kitab*`) sebelumnya bisa muncul sebagai baris "pengguna" palsu di Dasbor karena filternya hanya mengenali `_kitab`, `_session`, `_review`; kini semuanya disaring.
+
+**Batas yang jujur.**
+- Belum dicoba di browser dan Firebase sungguhan: yang ada build, lint (0 galat), seluruh suite tes, dan render SSR. Alur klik (buka panel Atur, simpan, muat ulang) dan transaksi Firestore asli belum diuji.
+- Berlaku paling lambat sekitar satu menit di server lain (cache), segera di server yang menerima perubahan.
+- Yang diatur hanya kuota AI utama (`enforceAi`: generate, telaah, analisis, Pegon, dsb.). Batas fitur lain (OCR kitab, indeks global, koreksi kitab, soal luar, review, periksa rujukan) tetap dari `LIMIT_*` dan tidak per akun.
+- Hanya hari ini yang tersimpan: tidak ada riwayat perubahan kuota selain pengubah terakhir (`kuotaDiubahOleh`, `kuotaDiubahAt`).
