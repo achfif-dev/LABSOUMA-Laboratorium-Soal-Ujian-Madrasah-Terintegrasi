@@ -6,6 +6,7 @@ import { bacaPref } from './lib/dasar.js';
 import * as CS from './lib/cariSoal.js';
 import * as SK from './lib/saringKitab.js';
 import * as PK from './lib/paket.js';
+import { bisaDicetak } from './lib/alurSoal.js';
 import { Badge, Empty, Meta, QuestionView, RefArab, SourceLink, TahapChip, TautKitab, refText } from './bersama.jsx';
 import { TeksKitabLipat } from './TeksKitabSorot.jsx';
 
@@ -78,7 +79,7 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
   const kel = useMemo(() => PK.kelompokPaket(list, all), [list, all]);
   const pl = usePilihan(list);
   const bisaHapus = pl.dipilih.filter(canEdit);
-  const approvedDipilih = pl.dipilih.filter((q) => q.status === 'approved');
+  const approvedDipilih = pl.dipilih.filter((q) => bisaDicetak(q, alur));
   const hapusMassal = async () => {
     const approved = bisaHapus.filter((q) => q.status === 'approved').length;
     // Konfirmasi kedua untuk penghapusan besar atau yang menyentuh soal Approved: tombol "Ya" saja terlalu mudah ditekan tanpa sengaja di layar sentuh.
@@ -150,12 +151,12 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
         {pl.konfirm && <p className="w-full text-xs text-mute">Penghapusan dari server tidak bisa dibatalkan.</p>}
       </BilahPilih>
       <input type="search" aria-label="Cari di bank soal" className="field w-full" placeholder="Cari kata di pertanyaan, pilihan, pembahasan, teks kitab (Latin atau Arab)…" value={kata} onChange={(e) => setKata(e.target.value)} />
-      {onKirimTab && list.some((q) => q.status === 'approved') && (
+      {onKirimTab && list.some((q) => bisaDicetak(q, alur)) && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-soft px-4 py-3 text-sm text-soft-ink">
-          <span className="font-medium">{list.filter((q) => q.status === 'approved').length} soal Approved sesuai filter:</span>
-          <Btn kind="ghost" onClick={() => onKirimTab('export', list.filter((q) => q.status === 'approved').map((q) => q.id))}><Download size={15} />Kirim ke Export</Btn>
-          <Btn kind="ghost" onClick={() => setPratinjau(list.filter((q) => q.status === 'approved'))}><FileText size={15} />Pratinjau Word</Btn>
-          <Btn kind="ghost" onClick={() => onKirimTab('fokus', list.filter((q) => q.status === 'approved').map((q) => q.id))}><ListChecks size={15} />Kirim ke Fokus Ujian</Btn>
+          <span className="font-medium">{list.filter((q) => bisaDicetak(q, alur)).length} soal {alur.wajibEditor === false ? 'siap cetak' : 'Approved'} sesuai filter:</span>
+          <Btn kind="ghost" onClick={() => onKirimTab('export', list.filter((q) => bisaDicetak(q, alur)).map((q) => q.id))}><Download size={15} />Kirim ke Export</Btn>
+          <Btn kind="ghost" onClick={() => setPratinjau(list.filter((q) => bisaDicetak(q, alur)))}><FileText size={15} />Pratinjau Word</Btn>
+          <Btn kind="ghost" onClick={() => onKirimTab('fokus', list.filter((q) => bisaDicetak(q, alur)).map((q) => q.id))}><ListChecks size={15} />Kirim ke Fokus Ujian</Btn>
         </div>
       )}
       {onSimpanSuntingan && list.some((q) => q.status === 'draft' && canEdit(q)) && (

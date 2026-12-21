@@ -1,5 +1,6 @@
 import { ClipboardCheck, Copy, Download, FileSpreadsheet, FileText, ListChecks, Loader2, PenLine, Sparkles, Target, Users } from 'lucide-react';
-import { Btn, CatatanCtx, Draft, ErrorBox, Filters, Label, Section, Select, Spin, Uj, apiErr, applyFilter, callApi, simpanBerkas, useCfg, useDraftSync } from './ui.jsx';
+import { Btn, CatatanCtx, Draft, ErrorBox, Filters, Label, Section, Select, Spin, Uj, apiErr, applyFilter, callApi, simpanBerkas, useAlur, useCfg, useDraftSync } from './ui.jsx';
+import { bisaDicetak } from './lib/alurSoal.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { bacaPref, cariKitab, mapelUntuk } from './lib/dasar.js';
 import { samaKitab } from './lib/kitabNama.js';
@@ -48,9 +49,11 @@ function SaranView({ d, onPakai }) {
 
 export function FokusUjian({ all, toast }) {
   const cfg = useCfg();
+  const alur = useAlur();
+  const bebas = alur.wajibEditor === false;
   const catatan = React.useContext(CatatanCtx);
   const { saran, setSaran, pakaiBab } = React.useContext(SaranCtx);
-  const approved = useMemo(() => all.filter((q) => q.status === 'approved'), [all]);
+  const approved = useMemo(() => all.filter((q) => bisaDicetak(q, alur)), [all, alur]);
   const K = window.Kisi;
 
   /* --- Saran AI --- */
@@ -166,7 +169,7 @@ export function FokusUjian({ all, toast }) {
           <Section title="Soal untuk Kisi-kisi" icon={ClipboardCheck}
             action={list.length > 0 && <button type="button" className="text-xs font-semibold text-soft-ink hover:underline"
               onClick={() => setPicked(!picked || picked.size === list.length ? new Set() : null)}>{!picked || picked.size === list.length ? 'Kosongkan' : 'Pilih semua'}</button>}>
-            {!list.length ? <p className="text-sm text-mute">{catatan ? 'Belum ada soal tersimpan yang cocok dengan filter.' : 'Belum ada soal Approved yang cocok dengan filter.'}</p> : (
+            {!list.length ? <p className="text-sm text-mute">{catatan ? 'Belum ada soal tersimpan yang cocok dengan filter.' : bebas ? 'Belum ada soal yang cocok dengan filter.' : 'Belum ada soal Approved yang cocok dengan filter.'}</p> : (
               <ul className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
                 {list.map((q, i) => {
                   const on = !picked || picked.has(q.id);
@@ -176,7 +179,7 @@ export function FokusUjian({ all, toast }) {
                         <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[var(--brand)]" checked={on} onChange={() => toggle(q.id)} />
                         <span className="min-w-0">
                           <span className="block break-words font-medium">{q.pertanyaan}</span>
-                          <span className="mt-1 block text-xs text-mute">{q.bab ? `Bab: ${q.bab}` : 'Belum ditandai bab'} · {q.level}{String(q.indikator || '').trim() ? '' : ' · tanpa indikator'}</span>
+                          <span className="mt-1 block text-xs text-mute">{q.bab ? `Bab: ${q.bab}` : 'Belum ditandai bab'} · {q.level}{bebas && q.status !== 'approved' ? ` · ${q.status === 'revision' ? 'Revisi' : q.status === 'pending' ? 'Pending' : 'Draft'}` : ''}{String(q.indikator || '').trim() ? '' : ' · tanpa indikator'}</span>
                         </span>
                       </label>
                     </li>
@@ -203,7 +206,7 @@ export function FokusUjian({ all, toast }) {
           </Section>
 
           <Section title="Pratinjau Kisi-kisi" lipat>
-            {!kisi ? <p className="text-sm text-mute">{catatan ? 'Pilih minimal satu soal.' : 'Pilih minimal satu soal Approved.'}</p> : (
+            {!kisi ? <p className="text-sm text-mute">{catatan ? 'Pilih minimal satu soal.' : bebas ? 'Pilih minimal satu soal.' : 'Pilih minimal satu soal Approved.'}</p> : (
               <div className="max-h-[420px] space-y-3 overflow-auto rounded-xl bg-bg p-4 text-sm">
                 {kisi.tanpaBab > 0 && <p role="alert" className="rounded-lg bg-warn-bg px-3 py-2 text-xs leading-relaxed text-warn">{kisi.tanpaBab} soal belum ditandai bab, jadi dikumpulkan di “Belum ditandai bab”. Edit soalnya dan isi kolom Bab agar masuk kelompok yang benar.</p>}
                 {tanpaIndikator > 0 && <p role="alert" className="rounded-lg bg-warn-bg px-3 py-2 text-xs leading-relaxed text-warn">{tanpaIndikator} soal belum punya indikator, jadi barisnya kosong di kisi-kisi. Isi kolom Indikator Kisi-kisi pada soal itu.</p>}

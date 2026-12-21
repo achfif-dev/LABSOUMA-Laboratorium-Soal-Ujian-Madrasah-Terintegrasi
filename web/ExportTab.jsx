@@ -6,7 +6,8 @@ import * as PK from './lib/paket.js';
 import { muatDocx } from './lib/muatDocx.js';
 import { ClipboardCheck, Copy, Download, FileText, Loader2 } from 'lucide-react';
 import { Bt, bacaPref, ejaanTersimpan, fullQ, namaArabKitab, optsOf } from './lib/dasar.js';
-import { Btn, CatatanCtx, Draft, Filters, Label, ProfilCtx, Section, Select, Uj, applyFilter, labelPaket, useCfg, useDraftSync } from './ui.jsx';
+import { Btn, CatatanCtx, Draft, Filters, Label, ProfilCtx, Section, Select, Uj, applyFilter, labelPaket, useAlur, useCfg, useDraftSync } from './ui.jsx';
+import { bisaDicetak } from './lib/alurSoal.js';
 import { bersihkanPenanda } from './lib/penandaPengguna.js';
 import KertasNaskah from './KertasNaskah.jsx';
 import { FORMATS, buildDocx } from './lib/exportBuilders.js';
@@ -14,8 +15,10 @@ import { FORMATS, buildDocx } from './lib/exportBuilders.js';
 /* ---------- Tab 4: Export ---------- */
 function Export({ all, toast }) {
   const cfg = useCfg();
+  const alur = useAlur();
+  const bebas = alur.wajibEditor === false;
   const catatan = React.useContext(CatatanCtx);
-  const approved = useMemo(() => all.filter((q) => q.status === 'approved'), [all]);
+  const approved = useMemo(() => all.filter((q) => bisaDicetak(q, alur)), [all, alur]);
   const EAWAL = { f: { mapel: '', tingkat: '', kelas: '', periode: '' }, fmt: 'gift', picked: null };
   const eAwal = useRef(null); if (eAwal.current === null) { const d = Draft.read('exportPrefs'); eAwal.current = d && typeof d === 'object' ? d : {}; }
   const [f, setF] = useState(() => bacaPref('exportFilter', EAWAL.f));
@@ -137,7 +140,7 @@ function Export({ all, toast }) {
           <Section title="Pilih Soal" icon={ClipboardCheck}
             action={list.length > 0 && <button type="button" className="text-xs font-semibold text-soft-ink hover:underline"
               onClick={() => setPicked(!picked || picked.size === list.length ? new Set() : null)}>{!picked || picked.size === list.length ? 'Kosongkan' : 'Pilih semua'}</button>}>
-            {!list.length ? <p className="text-sm text-mute">{catatan ? 'Belum ada soal tersimpan yang cocok dengan filter.' : 'Belum ada soal Approved yang cocok dengan filter.'}</p> : (
+            {!list.length ? <p className="text-sm text-mute">{catatan ? 'Belum ada soal tersimpan yang cocok dengan filter.' : bebas ? 'Belum ada soal yang cocok dengan filter.' : 'Belum ada soal Approved yang cocok dengan filter.'}</p> : (
               <ul className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
                 {list.map((q) => {
                   const on = !picked || picked.has(q.id);
@@ -147,7 +150,7 @@ function Export({ all, toast }) {
                         <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[var(--brand)]" checked={on} onChange={() => toggle(q.id)} />
                         <span className="min-w-0">
                           <span className="block break-words font-medium">{q.pertanyaan}</span>
-                          <span className="mt-1 block text-xs text-mute">{q.mapel} · {q.tingkat}{q.kelas ? ` · Kelas ${q.kelas}` : ''}{q.periode ? ` · ${Uj.labelPeriode(cfg, q.tingkat, q.periode)}` : ''} · {q.level}</span>
+                          <span className="mt-1 block text-xs text-mute">{q.mapel} · {q.tingkat}{q.kelas ? ` · Kelas ${q.kelas}` : ''}{q.periode ? ` · ${Uj.labelPeriode(cfg, q.tingkat, q.periode)}` : ''} · {q.level}{bebas && q.status !== 'approved' ? ` · ${q.status === 'revision' ? 'Revisi' : q.status === 'pending' ? 'Pending' : 'Draft'}` : ''}</span>
                         </span>
                       </label>
                     </li>
@@ -177,9 +180,9 @@ function Export({ all, toast }) {
               {isText && <Btn kind="ghost" onClick={copy} disabled={!chosen.length}><Copy size={16} />Salin teks</Btn>}
             </div>
             {paketDipilih && (
-              <p className={`mt-3 rounded-lg px-3 py-2 text-xs leading-relaxed ${paketDipilih.semuaApproved && paketDipilih.lengkap ? 'bg-soft text-soft-ink' : 'bg-warn-bg text-warn'}`}>
-                Paket {labelPaket(cfg, paketDipilih)}{paketDipilih.cakupan ? `. Batas materi: ${paketDipilih.cakupan}` : ''}. {list.length} dari {paketDipilih.jumlah} butir paket ikut diekspor (hanya yang Approved)
-                {paketDipilih.semuaApproved ? '' : `; ${paketDipilih.jumlah - paketDipilih.status.approved} butir belum Approved sehingga nomornya kosong di naskah`}
+              <p className={`mt-3 rounded-lg px-3 py-2 text-xs leading-relaxed ${(bebas || paketDipilih.semuaApproved) && paketDipilih.lengkap ? 'bg-soft text-soft-ink' : 'bg-warn-bg text-warn'}`}>
+                Paket {labelPaket(cfg, paketDipilih)}{paketDipilih.cakupan ? `. Batas materi: ${paketDipilih.cakupan}` : ''}. {list.length} dari {paketDipilih.jumlah} butir paket ikut diekspor{bebas ? ' (semua status)' : ' (hanya yang Approved)'}
+                {bebas || paketDipilih.semuaApproved ? '' : `; ${paketDipilih.jumlah - paketDipilih.status.approved} butir belum Approved sehingga nomornya kosong di naskah`}
                 {paketDipilih.lengkap ? '' : `; paket hanya berisi ${paketDipilih.jumlah} dari ${paketDipilih.target} nomor`}.
               </p>
             )}
@@ -236,7 +239,7 @@ function Export({ all, toast }) {
           )}
 
           <Section title="Pratinjau" lipat>
-            {!chosen.length ? <p className="text-sm text-mute">{catatan ? 'Pilih minimal satu soal.' : 'Pilih minimal satu soal Approved.'}</p> :
+            {!chosen.length ? <p className="text-sm text-mute">{catatan ? 'Pilih minimal satu soal.' : bebas ? 'Pilih minimal satu soal.' : 'Pilih minimal satu soal Approved.'}</p> :
               isNaskah ? (
                 <div className="space-y-3 text-sm">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-mute">

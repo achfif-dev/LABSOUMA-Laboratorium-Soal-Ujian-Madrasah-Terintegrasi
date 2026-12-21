@@ -197,3 +197,13 @@ test('server: persetujuan AKHIR tanpa catatan uji buta dari server ditolak (ALAS
   const db2 = fakeDb({ 'soal/s1': soal() }); // tahap 1 dari 3: hanya meloloskan
   assert.equal((await setujui(db2, TS, arg('s1', ed.e1))).lanjut, true);
 });
+
+test('wajibEditor: bawaan hanya Approved; dimatikan = semua status bisa dicetak', async () => {
+  const { bisaDicetak } = await import('../web/lib/alurSoal.js');
+  const mati = normalisasiAlur({ wajibEditor: false });
+  assert.equal(mati.wajibEditor, false);
+  for (const status of ['draft', 'pending', 'revision', 'approved']) {
+    assert.equal(bisaDicetak({ status }, mati), true);
+    assert.equal(bisaDicetak({ status }, ALUR_BAWAAN), status === 'approved');
+  }
+});

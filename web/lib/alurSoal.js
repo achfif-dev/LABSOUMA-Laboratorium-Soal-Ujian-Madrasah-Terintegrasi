@@ -21,8 +21,11 @@ export function normalisasiAlur(raw) {
     const nama = String(k).trim().slice(0, 60); const t = tahapBersih(v, 0);
     if (nama && t && !peta.has(nama)) peta.set(nama, t);
   }
-  return { aktif: r.aktif === true, standar: tahapBersih(r.standar, 1), perMapel: Object.fromEntries(peta) };
+  return { aktif: r.aktif === true, standar: tahapBersih(r.standar, 1), perMapel: Object.fromEntries(peta), ...(r.wajibEditor === false ? { wajibEditor: false } : {}) };
 }
+
+/** Boleh dicetak/diekspor? Bawaan: hanya Approved. Admin dapat mematikan kewajiban persetujuan editor (status soal tidak diubah). */
+export const bisaDicetak = (q, alur) => (!!alur && alur.wajibEditor === false) || (!!q && q.status === 'approved');
 
 /** Jumlah tahap editor untuk satu mapel. Alur nonaktif = 1 (satu editor mana pun, seperti sebelumnya). */
 export function jumlahTahap(alur, mapel) {

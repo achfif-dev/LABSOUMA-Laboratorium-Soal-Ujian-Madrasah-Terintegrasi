@@ -871,7 +871,7 @@ function AlurEditorAdmin({ alur, mapel, onSaved, toast }) {
   const [d, setD] = useState(alur);
   const [busy, setBusy] = useState(false);
   useEffect(() => { setD(alur); }, [alur]);
-  const kanon = (a) => { const n = AL.normalisasiAlur(a); return JSON.stringify([n.aktif, n.standar, Object.entries(n.perMapel).sort(([x], [y]) => (x < y ? -1 : 1))]); };
+  const kanon = (a) => { const n = AL.normalisasiAlur(a); return JSON.stringify([n.wajibEditor !== false, n.aktif, n.standar, Object.entries(n.perMapel).sort(([x], [y]) => (x < y ? -1 : 1))]); };
   const dirty = kanon(d) !== kanon(alur);
   const namaMapel = mapel.filter((m) => m.aktif !== false).map((m) => m.nama);
   const setMapel = (nama, v) => setD((x) => { const p = { ...x.perMapel }; if (!v) delete p[nama]; else p[nama] = Number(v); return { ...x, perMapel: p }; });
@@ -888,6 +888,10 @@ function AlurEditorAdmin({ alur, mapel, onSaved, toast }) {
         <p className="mt-1 text-xs leading-relaxed text-mute">Nonaktif: satu editor mana pun menyetujui soal (seperti sebelumnya). Aktif: jumlah tahap (1 sampai 3) diatur per mata pelajaran. Tiap tahap dikerjakan editor berbeda yang Anda tugaskan di menu Pengguna.
           Alur: penyusun, editor 1, revisi ke penyusun, editor 2, revisi, editor 3. Setelah revisi tahap terakhir, soal kembali ke editor terakhir untuk disetujui. Editor boleh juga meloloskan tanpa revisi.</p>
       </div>
+      <label className="flex items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" className="h-5 w-5" checked={d.wajibEditor !== false} onChange={(e) => setD({ ...d, wajibEditor: e.target.checked })} />Wajib disetujui editor sebelum cetak/ekspor
+      </label>
+      {d.wajibEditor === false && <p className="rounded-lg bg-warn-bg px-3 py-2 text-xs leading-relaxed text-warn">Semua soal (Draft, Pending, Revisi, Approved) bisa dicetak dan diekspor. Koreksi dilakukan manual pada hasil cetak. Status soal tidak berubah.</p>}
       <label className="flex items-center gap-2 text-sm font-semibold">
         <input type="checkbox" className="h-5 w-5" checked={d.aktif} onChange={(e) => setD({ ...d, aktif: e.target.checked })} />Aktifkan peninjauan bertahap
       </label>
