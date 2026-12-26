@@ -45,10 +45,11 @@ function PegonKamus({ onChange }) {
     if (!window.confirm(`Bagikan ${lokal.entri.length} entri dari perangkat ini ke kamus bersama? Semua pengguna akan memakainya, dan entri yang sama di kamus bersama akan tertimpa.`)) return;
     setBagi(true);
     try {
-      const ok = await kc.simpan(lokal.entri);
+      const { ok, gagal } = await kc.simpan(lokal.entri);
       // Entri yang sudah dibagikan dicabut dari lokal: kalau dibiarkan, salinan lokal yang usang akan menimpa koreksi editor lain di perangkat ini.
       for (const en of ok) { if (en.jenis === 'arab') P.kamus.hapusArab(en.kata); else if (en.jenis === 'e') P.kamus.hapusE(en.kata); else P.kamus.hapusSuffixExc(en.kata); }
-      setPesan(`${ok.length} entri dibagikan dan dipindah dari perangkat ini ke kamus bersama.${lokal.lewat ? ` ${lokal.lewat} entri lokal dilewati karena tidak memenuhi aturan kamus bersama (hanya huruf Arab dasar).` : ''}`);
+      const rincian = gagal.length ? ` ${gagal.length} ditolak dan tetap di perangkat ini (${gagal[0].kode}): ${gagal.slice(0, 5).map((g) => g.kata).join(', ')}${gagal.length > 5 ? '…' : ''}.${ok.length ? '' : ' Periksa: aturan Firestore terbaru sudah di-Publish, dan peran akun ini editor/admin.'}` : '';
+      setPesan(`${ok.length} entri dibagikan dan dipindah dari perangkat ini ke kamus bersama.${rincian}${lokal.lewat ? ` ${lokal.lewat} entri lokal dilewati karena tidak memenuhi aturan kamus bersama (hanya huruf Arab dasar).` : ''}`);
       sync();
     } catch (e) { setPesan(e && e.code === 'permission-denied' ? 'Ditolak server: peran Anda tidak boleh mengubah kamus bersama.' : (e && e.message) || 'Gagal membagikan. Periksa koneksi lalu coba lagi.'); }
     finally { setBagi(false); }

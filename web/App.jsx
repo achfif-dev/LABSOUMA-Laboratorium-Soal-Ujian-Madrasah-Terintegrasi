@@ -225,16 +225,23 @@ function App({ user, profile }) {
   ), []);
   const kamusSimpan = async (daftar) => {
     if (!canReview) throw new Error('Hanya editor atau admin yang dapat mengubah kamus bersama.');
-    const P = window.Pegon; const ok = [];
-    // Satu per satu (paralel kecil), bukan batch: aturan memanggil get() ke profil peran, dan batas panggilan akses per permintaan batch tidak pasti.
+    const P = window.Pegon; const ok = []; const gagal = [];
+    const ada = new Map(kamusDocs.map((d) => [d.id, d]));
+    // Satu per satu (paralel kecil), bukan batch. Satu entri yang ditolak tidak menghentikan sisanya, dan namanya dilaporkan.
     for (let i = 0; i < daftar.length; i += 10) {
       await Promise.all(daftar.slice(i, i + 10).map(async (en) => {
         const r = P.kamus.bentukEntri(en); if (!r.ok) return;
-        await db.collection('kamusPegon').doc(P.kamus.idEntri(r.entri)).set({ ...r.entri, updatedAt: ts(), updatedByUid: user.uid, updatedByName: String(displayName || '').slice(0, 120) });
-        ok.push(r.entri);
+        const id = P.kamus.idEntri(r.entri); const lama = ada.get(id);
+        if (lama && lama.arab === r.entri.arab && lama.tipe === r.entri.tipe) { ok.push(r.entri); return; } // sudah sama: hemat jatah tulis
+        try {
+          await db.collection('kamusPegon').doc(id).set({ ...r.entri, updatedAt: ts(), updatedByUid: user.uid, updatedByName: String(displayName || '').slice(0, 120) });
+          ok.push(r.entri);
+        } catch (e) { gagal.push({ kata: r.entri.kata, kode: (e && e.code) || 'tidak-diketahui' }); }
       }));
+      // Seluruh kelompok pertama ditolak = masalah hak akses atau kuota, bukan katanya: berhenti agar tidak mencoba ribuan kali.
+      if (!ok.length && gagal.length >= 10) break;
     }
-    return ok;
+    return { ok, gagal };
   };
   const kamusHapus = async (id) => { if (!canReview) throw new Error('Hanya editor atau admin yang dapat mengubah kamus bersama.'); await db.collection('kamusPegon').doc(id).delete(); };
   const kamusCtx = useMemo(() => ({ docs: kamusDocs, ver: kamusVer, err: kamusErr, canShare: canReview, simpan: kamusSimpan, hapus: kamusHapus }), [kamusDocs, kamusVer, kamusErr, canReview]);

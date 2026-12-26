@@ -71,7 +71,7 @@ function PegonSoalInti({ form, toast, onUbah }) {
       setTick((n) => n + 1); return toast('Disimpan di perangkat ini.');
     }
     setBusy(m.kata);
-    try { await kc.simpan([cek.entri]); toast('Disimpan ke kamus bersama.'); }
+    try { const { gagal } = await kc.simpan([cek.entri]); toast(gagal.length ? `Ditolak server (${gagal[0].kode}): ${gagal[0].kata} tidak tersimpan ke kamus bersama.` : 'Disimpan ke kamus bersama.'); }
     catch (e) { toast(e && e.code === 'permission-denied' ? 'Ditolak: hanya editor/admin yang boleh mengubah kamus bersama.' : 'Gagal menyimpan. Periksa koneksi lalu coba lagi.'); }
     finally { setBusy(''); }
   };
