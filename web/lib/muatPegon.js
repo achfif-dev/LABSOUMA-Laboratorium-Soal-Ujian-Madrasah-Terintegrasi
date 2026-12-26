@@ -8,7 +8,8 @@ export const pegonSiap = () => !!(typeof window !== 'undefined' && window.Pegon)
 export const muatPegon = () => {
   if (pegonSiap()) return Promise.resolve(window.Pegon);
   if (!janji) {
-    janji = import('./pegon.js').then((m) => {
+    janji = Promise.all([import('./pegon.js'), import('../../docs/kamus-serapan-arab-kitab-pesantren.json')]).then(([m, k]) => {
+      m.kamus.muatPesantren(k.default.arabic);
       window.Pegon = m;
       if (tertunda) { const d = tertunda; tertunda = null; m.kamus.muatBersama(d); }
       return m;

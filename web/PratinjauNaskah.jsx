@@ -114,6 +114,11 @@ export function PratinjauNaskah({ naskah, lookup, meta, onUbah, onHapus, onDetai
     return (
       <li key={uid} className={`list-none rounded-md py-0.5 ${galat.length ? 'border-r-4 border-red-400 bg-red-50/40 pr-2' : ''}`} data-bentuk={b}>
         {isi}
+        {!mati && (
+          <label dir="ltr" className="mb-1 flex items-center gap-2 font-sans text-xs text-gray-500 print:hidden">Halaman kitab
+            <input className="w-24 rounded border border-gray-300 bg-white px-2 py-1 text-black" maxLength={20} inputMode="numeric" placeholder="belum ada" aria-label={`Halaman kitab nomor ${no}`} value={q.hal || ''} onChange={(e) => onUbah(uid, 'hal', e.target.value)} />
+          </label>
+        )}
         {(galat.length > 0 || catatan.length > 0) && (
           <div dir="ltr" className="mb-1 space-y-0.5 font-sans text-xs leading-snug">
             {galat.map((g, i) => <p key={`g${i}`} className="text-red-700">⛔ {g}</p>)}

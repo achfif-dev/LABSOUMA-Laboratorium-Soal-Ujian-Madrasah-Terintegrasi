@@ -6,7 +6,7 @@
 //   - Pilihan ganda dan melanjutkan memakai TIGA opsi (أ ب ج) seperti template.
 //   - Tiap butir wajib membawa `kutipan_kitab`: salinan persis dari teks. Server mencocokkannya dengan teks; yang tidak cocok dibuang
 //     dan butirnya ditandai, jadi naskah kunci tidak pernah memuat "kutipan" karangan model.
-import { blokPegon } from './pegonTerjemah.js';
+import { blokPegon, sistemPegon } from './pegonTerjemah.js';
 import { ApiError, getClient, getModel, clean, cleanLine, teksProblem, resolveBahasa, resolveTingkat, resolveLevel, toApiError, periksaPenolakan, TOOL_TOLAK, MAX_TEKS, bersihkanFakta, periksaFaktaTerikat } from './soalService.js';
 import { KERANGKA_ASWAJA } from './aswaja.js';
 import { sistemBaca, blokPemahaman } from './pemahamanKitab.js';
@@ -268,7 +268,7 @@ export async function generatePaket(body, deps = {}) {
     msg = await client.messages.create({
       model: deps.model || getModel(),
       max_tokens: 700 + input.spek.length * (input.cakupan ? 700 : 650) + (terikat ? input.spek.filter((s) => s.fakta).length * 150 : 0),
-      system: sistemPaketFor(input.bahasa, terikat),
+      system: sistemPaketFor(input.bahasa, terikat) + sistemPegon(input.teks),
       tools: [input.cakupan ? denganBidangCakupan(alat(TOOL_PAKET), (sk) => sk.properties.butir.items) : alat(TOOL_PAKET), TOOL_TOLAK],
       tool_choice: { type: 'any' },
       messages: [{ role: 'user', content: buildPaketPrompt(input, target) }],

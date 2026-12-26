@@ -17,6 +17,8 @@ import { siapkanFoto } from './bacaBerkas.js';
 import { FaktaTeks, PemilihKitab, PeriksaRujukan } from './panelMalas.jsx';
 import { cakupanEfektif, periksaRujukanDalamBatas } from './lib/batasUjian.js';
 import { AssistView, ButaView, TelaahView } from './TinjauanView.jsx';
+import * as DUP from './lib/duplikat.js';
+import { daftarHindari } from './lib/paketKembar.js';
 import { halDariTeks } from './lib/penandaHal.js';
 import { rentangHal } from './lib/perpus.js';
 
@@ -128,7 +130,10 @@ function PegonSoalInti({ form, toast, onUbah }) {
   );
 }
 
-export function Compose({ form, setForm, editingId, onSave, onSend, onReset, toast, ustadz = false, kiriman = null, onKirimanDipakai = () => {} }) {
+// Soal yang dibuat AI selama sesi ini (belum tentu disimpan). Di luar komponen agar tetap ada setelah form dikosongkan.
+const sudahDibuat = [];
+
+export function Compose({ adaSoal = [], form, setForm, editingId, onSave, onSend, onReset, toast, ustadz = false, kiriman = null, onKirimanDipakai = () => {} }) {
   const cfg = useCfg();
   const babSaran = (React.useContext(SaranCtx).saran || { bab: [] }).bab.map((b) => b.nama);
   const [busy, setBusy] = useState(false);
@@ -231,9 +236,11 @@ export function Compose({ form, setForm, editingId, onSave, onSend, onReset, toa
     setBusy(true); setStatus('loading');
     const ctl = new AbortController(); abortRef.current = ctl;
     try {
+      const sekitab = (q) => String(q.nama || '').trim() === String(form.nama || '').trim();
+      const pembanding = [...adaSoal.filter(sekitab), ...sudahDibuat.filter(sekitab), ...(form.pertanyaan.trim() ? [form] : [])];
       const res = await fetch('/api/generate', {
         method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (await firebase.auth().currentUser.getIdToken()) },
-        body: JSON.stringify({ teks: form.teks, bahasa: bahasaOtomatis(form.teks), nama: form.nama, juz: form.juz, hal: halOto, tingkat: form.tingkat, kelas: form.kelas, mapel: form.mapel, level: form.level, bentuk: form.bentuk, fokus, kitabId: form.kitabId, cakupan: cakupanTerpilih, ujian: form.periode ? Uj.labelPeriode(cfg, form.tingkat, form.periode) : '', ...(fakta ? { faktaTerikat: faktaTerikatDari(fakta) } : {}) }),
+        body: JSON.stringify({ hindari: daftarHindari(pembanding), teks: form.teks, bahasa: bahasaOtomatis(form.teks), nama: form.nama, juz: form.juz, hal: halOto, tingkat: form.tingkat, kelas: form.kelas, mapel: form.mapel, level: form.level, bentuk: form.bentuk, fokus, kitabId: form.kitabId, cakupan: cakupanTerpilih, ujian: form.periode ? Uj.labelPeriode(cfg, form.tingkat, form.periode) : '', ...(fakta ? { faktaTerikat: faktaTerikatDari(fakta) } : {}) }),
       });
       let data = null;
       try { data = await res.json(); } catch (e) {}
@@ -256,6 +263,10 @@ export function Compose({ form, setForm, editingId, onSave, onSend, onReset, toa
         ai: { dibuat: true, model: String(data.model || '').slice(0, 60), verifikasi: (data.verifikasi && data.verifikasi.status) || '', buta: '' },
       }));
       setGenerated(true);
+      const baru = { nama: form.nama, bentuk: bt, stimulus: s.stimulus || '', pertanyaan: s.pertanyaan || '', jawaban: s.jawaban || '', kunci: s.kunci_jawaban || '', opsi: { A: s.pilihan_a || '', B: s.pilihan_b || '', C: s.pilihan_c || '', D: s.pilihan_d || '', E: s.pilihan_e || '' } };
+      const [mirip] = DUP.cari(baru, [...adaSoal, ...sudahDibuat], { maks: 1 });
+      if (mirip) toast(`Soal baru ini ${mirip.jenis} (${Math.round(mirip.skor * 100)}%) dengan soal yang sudah ada: “${String(mirip.q.pertanyaan).slice(0, 80)}”. Ganti bagian teks atau isi Fokus sebelum membuat lagi agar kuota tidak terbuang.`);
+      sudahDibuat.push(baru); if (sudahDibuat.length > 100) sudahDibuat.shift();
       if (fakta) setTerpakai((t) => (t.includes(fakta.id) ? t : [...t, fakta.id]));
       if (s.cakupan_status === 'tidak_jelas') toast(`Cakupan "${cakupanTerpilih}" tidak bisa dipastikan dari teks ini (judul bab tidak ada). Periksa sendiri apakah soal masuk cakupan.`);
       if (Bt.punyaOpsi(bt)) ujiButa({ stimulus: s.stimulus || '', pertanyaan: s.pertanyaan || '', opsi: { A: s.pilihan_a, B: s.pilihan_b, C: s.pilihan_c, D: s.pilihan_d, E: s.pilihan_e }, kunci: s.kunci_jawaban }, bt); else setButaState(null); // tanpa await: tidak menahan tampilan soal

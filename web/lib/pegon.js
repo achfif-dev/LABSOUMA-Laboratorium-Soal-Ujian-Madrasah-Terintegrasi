@@ -193,6 +193,7 @@ let customSuffixExc = [];  // [lat, ...]
 
 // Lapisan KAMUS BERSAMA (dari Firestore, koleksi kamusPegon). Urutan prioritas: bawaan < bersama < lokal perangkat.
 // Data dari jaringan TIDAK dipercaya: setiap entri divalidasi ulang di muatBersama() sebelum menyentuh mesin.
+let pesantrenArabic = {};
 let sharedArabic = Object.create(null);
 let sharedKeras = [];
 let sharedPepet = [];
@@ -224,7 +225,7 @@ function saveCustomDict(){
   }catch(e){ /* penyimpanan penuh/nonaktif — tambahan tetap berlaku untuk sesi ini saja */ }
 }
 function rebuildLiveDicts(){
-  ARABIC_DICT = Object.assign(Object.create(null), DEFAULT_ARABIC_DICT, sharedArabic, customArabic); // [TERPADU] tanpa prototipe
+  ARABIC_DICT = Object.assign(Object.create(null), pesantrenArabic, DEFAULT_ARABIC_DICT, sharedArabic, customArabic); // [TERPADU] tanpa prototipe
   // e keras/pepet: lapisan yang lebih atas menang. Kata yang dipindah tipe dicabut dari tipe lamanya.
   const keras = new Set(DEFAULT_KERAS_E), pepet = new Set(DEFAULT_PEPET_E);
   const terapkan = (ks, ps) => { for (const w of ks) { pepet.delete(w); keras.add(w); } for (const w of ps) { keras.delete(w); pepet.add(w); } };
@@ -823,6 +824,11 @@ function bentukEntri(e) {
 const idEntri = (en) => en.jenis + '_' + en.kata;
 
 export const kamus = {
+  /** Lapisan dasar kamus istilah pesantren (docs/kamus-serapan-arab-kitab-pesantren.json). Kamus bawaan, bersama, dan lokal mengalahkannya. */
+  muatPesantren(arab) {
+    pesantrenArabic = { ...(arab || {}) };
+    rebuildLiveDicts();
+  },
   // ---- lapisan bersama (Firestore) ----
   bentukEntri,
   idEntri,

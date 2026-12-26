@@ -30,6 +30,10 @@ export function terapkanSuntingan(r, medan, nilai) {
   if (!r || !r.soal) return r;
   const q = r.soal; const b = bentukDari(q); const adaOpsi = punyaOpsi(b);
   let soal = null;
+  if (medan === 'hal') { // nomor halaman butir paket disimpan di segmenHal
+    const h = String(nilai ?? '').slice(0, 20);
+    return h === String(r.segmenHal || '') ? r : { ...r, segmenHal: h, diedit: true };
+  }
   if (medan === 'pertanyaan') {
     const v = bersihkanSuntingan(nilai, batas(medan));
     if (v !== String(q.pertanyaan || '')) soal = { ...q, pertanyaan: v };

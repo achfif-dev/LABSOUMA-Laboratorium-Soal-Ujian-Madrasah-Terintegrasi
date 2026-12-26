@@ -694,9 +694,9 @@ function App({ user, profile }) {
         <KamusCtx.Provider value={kamusCtx}>
         <SaranCtx.Provider value={saranCtx}>
         {loadErr && <p role="alert" className="mb-4 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{loadErr}</p>}
-        {tab === 'compose' && <Compose key={composeKey} form={form} setForm={setForm} editingId={editingId} onSave={saveDraft} onSend={sendEditor} kiriman={kirimanBaca} onKirimanDipakai={() => setKirimanBaca(null)}
+        {tab === 'compose' && <Compose key={composeKey} adaSoal={qs.filter((q) => q.id !== editingId)} form={form} setForm={setForm} editingId={editingId} onSave={saveDraft} onSend={sendEditor} kiriman={kirimanBaca} onKirimanDipakai={() => setKirimanBaca(null)}
           onReset={() => { if (formBerisi(form) && !window.confirm('Kosongkan seluruh isian soal? Draf otomatis di perangkat ini ikut terhapus.')) return; kosongkanForm(); }} toast={toast} />}
-        {tab === 'paket' && <PaketDauri toast={toast} onSimpan={simpanPaket} onBukaBank={bukaPaketDiBank} onCekBank={cekKembarBank} />}
+        {tab === 'paket' && <PaketDauri adaSoal={qs} toast={toast} onSimpan={simpanPaket} onBukaBank={bukaPaketDiBank} onCekBank={cekKembarBank} />}
         {needsData && !loaded && <div className="flex justify-center py-16 text-mute"><Loader2 className="spin" /></div>}
         {loaded && (tab === 'bank' || tab === 'export' || tab === 'fokus') && (
           <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-line px-4 py-3 text-sm" role="status">

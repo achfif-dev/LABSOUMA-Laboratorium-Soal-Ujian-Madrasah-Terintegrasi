@@ -51,31 +51,46 @@ async function panggilSabar(path, body, sinyal, { onTunggu } = {}) {
 
 // Sunting satu butir hasil AI sebelum disimpan. Kutipan diperiksa ulang terhadap teks segmen; kutipan yang tidak ada di teks tidak ikut tersimpan.
 function EditButirPaket({ r, onSimpan, onBatal, halamanMateri = [] }) {
-  const q = r.soal; const adaOpsi = Bt.punyaOpsi(Bt.bentukDari(q)); const pc = PK.pecahPembahasan(q.pembahasan);
-  const [d, setD] = useState({ pertanyaan: q.pertanyaan, A: q.opsi.A || '', B: q.opsi.B || '', C: q.opsi.C || '', kunci: q.kunci || 'A', jawaban: q.jawaban || '', kutipan: pc.kutipan, pembahasan: pc.isi, indikator: q.indikator || '', hal: r.segmenHal || '' });
+  const q = r.soal; const pc = PK.pecahPembahasan(q.pembahasan);
+  const [d, setD] = useState({ pertanyaan: q.pertanyaan, A: q.opsi.A || '', B: q.opsi.B || '', C: q.opsi.C || '', kunci: q.kunci || 'A', jawaban: q.jawaban || '', kutipan: pc.kutipan, pembahasan: pc.isi, indikator: q.indikator || '', hal: r.segmenHal || '', bentuk: Bt.bentukDari(q) });
+  const adaOpsi = Bt.punyaOpsi(d.bentuk);
+  // Memindah bagian (أ pilihan, ب isian, ج uraian): jawaban benar ikut terbawa agar tidak diketik ulang.
+  const pindah = (bentuk) => setD((x) => {
+    const lama = Bt.punyaOpsi(x.bentuk); const baru = Bt.punyaOpsi(bentuk);
+    if (lama && !baru) return { ...x, bentuk, jawaban: x.jawaban || x[x.kunci] || '' };
+    if (!lama && baru && !x.A) return { ...x, bentuk, A: x.jawaban, kunci: 'A' };
+    return { ...x, bentuk };
+  });
   const set = (k, v) => setD((x) => ({ ...x, [k]: v }));
   const K = window.Kutipan;
   const sk = useMemo(() => (K ? PK.statusKutipan(K.periksaKutipan, d.kutipan, r.segmenTeks) : { status: '', kutipan: d.kutipan }), [K, d.kutipan, r.segmenTeks]);
-  const galat = Bt.periksaSoal({ ...q, pertanyaan: d.pertanyaan, opsi: { ...q.opsi, A: d.A, B: d.B, C: d.C }, kunci: adaOpsi ? d.kunci : '', jawaban: d.jawaban, pembahasan: d.pembahasan || (sk.kutipan ? '-' : ''), rubrik: 'x' });
+  const galat = Bt.periksaSoal({ ...q, bentuk: d.bentuk, pertanyaan: d.pertanyaan, opsi: { ...q.opsi, A: d.A, B: d.B, C: d.C }, kunci: adaOpsi ? d.kunci : '', jawaban: d.jawaban, pembahasan: d.pembahasan || (sk.kutipan ? '-' : ''), rubrik: 'x' });
   const rujukan = [d.pertanyaan, ...(adaOpsi ? [d.A, d.B, d.C] : [d.jawaban])].some(PK.adaRujukanTeks);
   const id = 'eb-' + r.uid;
-  const F = ({ k, label, rows, area }) => (<div><Label htmlFor={id + k}>{label}</Label>{area
+  const isian = (k, label, area, rows) => (<div key={k}><Label htmlFor={id + k}>{label}</Label>{area
     ? <AutoArea id={id + k} rows={rows || 2} className="field" value={d[k]} onChange={(e) => set(k, e.target.value)} />
     : <input id={id + k} className="field" value={d[k]} onChange={(e) => set(k, e.target.value)} />}</div>);
   return (
     <div className="mt-3 space-y-3 rounded-xl border border-brand/40 bg-surface p-3">
-      <F k="pertanyaan" label="Kalimat soal" area />
+      <div className="max-w-[280px]"><Label htmlFor={id + 'bagian'} hint="(pindahkan nomor ke bagian lain)">Bagian naskah</Label>
+        <Select id={id + 'bagian'} value={d.bentuk} onChange={pindah}>
+          <option value="pilgan">أ · Pilihan ganda</option>
+          <option value="lanjutan">أ · Melanjutkan (pilihan)</option>
+          <option value="isian">ب · Isian</option>
+          <option value="uraian">ج · Uraian</option>
+        </Select></div>
+      {isian('pertanyaan', 'Kalimat soal', true)}
       {adaOpsi ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-3"><F k="A" label="Opsi A" /><F k="B" label="Opsi B" /><F k="C" label="Opsi C" /></div>
+          <div className="grid gap-3 sm:grid-cols-3">{isian('A', 'Opsi A')}{isian('B', 'Opsi B')}{isian('C', 'Opsi C')}</div>
           <div className="max-w-[160px]"><Label htmlFor={id + 'kunci'}>Kunci</Label><Select id={id + 'kunci'} value={d.kunci} onChange={(v) => set('kunci', v)}>{['A', 'B', 'C'].map((k) => <option key={k} value={k}>{k}</option>)}</Select></div>
         </>
-      ) : <F k="jawaban" label={Bt.bentukDari(q) === 'uraian' ? 'Jawaban model' : 'Jawaban isian'} area />}
+      ) : isian('jawaban', d.bentuk === 'uraian' ? 'Jawaban model' : 'Jawaban isian', true)}
       <div><Label htmlFor={id + 'kutipan'} hint="(salin persis dari teks)">Kutipan kitab untuk kunci</Label>
         <AutoArea id={id + 'kutipan'} dir="rtl" lang="ar" rows={2} className="field font-ar leading-loose" value={d.kutipan} onChange={(e) => set('kutipan', e.target.value)} />
         {sk.status && sk.status !== 'cocok' && <p className="mt-1 text-xs text-warn">{LABEL_KUTIPAN_STATUS[sk.status]}{sk.status === 'tidak_cocok' ? '. Kutipan ini tidak akan disimpan.' : ''}</p>}</div>
-      <F k="pembahasan" label="Pembahasan" area />
-      <F k="indikator" label="Indikator" />
+      {isian('pembahasan', 'Pembahasan', true)}
+      {isian('indikator', 'Indikator')}
       <div className="space-y-2 rounded-lg border border-line bg-soft/40 p-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <div><Label htmlFor={id + 'hal'} hint="(nomor di kitab cetak yang dipegang madrasah)">Halaman kitab fisik</Label>
@@ -117,7 +132,7 @@ function pulihPaket() {
   return o;
 }
 
-export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
+export function PaketDauri({ adaSoal = [], toast, onSimpan, onBukaBank, onCekBank }) {
   const cfg = useCfg();
   const profil = React.useContext(ProfilCtx);
   const awal = useRef(null); if (awal.current === null) awal.current = pulihPaket();
@@ -293,7 +308,7 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
         aksi: 'paket', teks: seg.teks, bahasa: bahasaOtomatis(seg.teks), hal: seg.hal || halMulai.trim(), nama, juz, tingkat, kelas, mapel, fokus, cakupan,
         kitabId: kitabIdPaket, // hanya bila seluruh materi dari satu kitab perpustakaan
         spek: spekKirim,
-        hindari: PKK.daftarHindari(kumpul.map((x) => x.soal)), // soal yang sudah jadi di paket ini: AI diminta tidak mengulanginya
+        hindari: PKK.daftarHindari([...adaSoal.filter((q) => String(q.nama || '').trim() === String(nama || '').trim()), ...kumpul.map((x) => x.soal)]), // soal yang sudah jadi di paket ini: AI diminta tidak mengulanginya
       }, ctl.signal, { onTunggu: (s) => setStatus(`Menunggu batas permintaan AI (${s} detik)...`) });
       const h = d.hasil;
       for (const b of h.butir) {
@@ -390,14 +405,14 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
   };
   const ubahButir = (uid, d) => { if (tolakKunci(uid)) return; setHasil((h) => h.map((x) => {
     if (x.uid !== uid) return x;
-    const K = window.Kutipan; const adaOpsi = Bt.punyaOpsi(Bt.bentukDari(x.soal));
+    const K = window.Kutipan; const adaOpsi = Bt.punyaOpsi(d.bentuk);
     const sk = K ? PK.statusKutipan(K.periksaKutipan, d.kutipan, x.segmenTeks) : { status: x.kutipanStatus, kutipan: String(d.kutipan || '').trim() };
-    const soal = { ...x.soal, pertanyaan: d.pertanyaan.trim(), opsi: adaOpsi ? { ...x.soal.opsi, A: d.A.trim(), B: d.B.trim(), C: d.C.trim() } : x.soal.opsi, kunci: adaOpsi ? d.kunci : '', jawaban: adaOpsi ? '' : d.jawaban.trim(), indikator: d.indikator.trim(), pembahasan: PK.gabungPembahasan(sk.kutipan, d.pembahasan) };
-    return { ...x, soal, segmenHal: String(d.hal || '').trim().slice(0, 20), kutipanStatus: sk.status, diedit: true };
+    const soal = { ...x.soal, bentuk: d.bentuk, pertanyaan: d.pertanyaan.trim(), opsi: adaOpsi ? { ...x.soal.opsi, A: d.A.trim(), B: d.B.trim(), C: d.C.trim() } : { A: '', B: '', C: '', D: '', E: '' }, kunci: adaOpsi ? d.kunci : '', jawaban: adaOpsi ? '' : d.jawaban.trim(), indikator: d.indikator.trim(), pembahasan: PK.gabungPembahasan(sk.kutipan, d.pembahasan) };
+    return { ...x, soal, bagian: NK.bagianDari(soal) || x.bagian, segmenHal: String(d.hal || '').trim().slice(0, 20), kutipanStatus: sk.status, diedit: true };
   })); setSunting(null); };
   // Suntingan langsung dari pratinjau Word: satu medan per kali (soal, opsi, jawaban, kunci). Kutipan/pembahasan tetap lewat formulir rinci (ubahButir).
   const ubahLangsung = (uid, medan, nilai) => { if (!tolakKunci(uid)) setHasil((h) => h.map((x) => (x.uid === uid ? terapkanSuntingan(x, medan, nilai) : x))); };
-  const urut = useMemo(() => PK.urutkanSoal(hasil.map((x) => ({ ...x.soal, _uid: x.uid }))), [hasil]);
+  const urut = useMemo(() => PK.urutkanSoal(hasil.map((x) => ({ ...x.soal, hal: x.segmenHal, _uid: x.uid }))), [hasil]);
   const naskah = useMemo(() => NK.susunNaskah(urut, dawr), [urut, dawr]);
   const lookup = useMemo(() => new Map(hasil.map((x) => [x.uid, x])), [hasil]);
   const kemiripan = useMemo(() => PKK.petaKemiripan(hasil), [hasil]);   // uid -> butir lain yang kembar/mirip
@@ -648,7 +663,7 @@ export function PaketDauri({ toast, onSimpan, onBukaBank, onCekBank }) {
                         </div>
                       </div>
                       {r && r.diedit && <p className="mt-1 text-xs text-soft-ink">Sudah Anda sunting.</p>}
-                      {sunting === q._uid && r && <EditButirPaket key={q._uid} r={r} onSimpan={(d) => ubahButir(q._uid, d)} onBatal={() => setSunting(null)} />}
+                      {sunting === q._uid && r && <EditButirPaket key={q._uid} r={r} halamanMateri={halamanMateri} onSimpan={(d) => ubahButir(q._uid, d)} onBatal={() => setSunting(null)} />}
                       {Bt.punyaOpsi(b) && <p className="mt-1 text-xs text-mute">{['A', 'B', 'C'].map((k) => `${k}${q.kunci === k ? '✓' : ''}. ${q.opsi[k]}`).join('   ')}</p>}
                       {!Bt.punyaOpsi(b) && <p className="mt-1 text-xs text-mute">Jawaban: {q.jawaban}</p>}
                       <p className="mt-1 text-xs text-mute">{q.level}{r && r.segmenHal ? ` · hal. ${r.segmenHal}` : ' · tanpa halaman (sunting untuk mengisi)'}</p>
