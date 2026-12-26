@@ -348,6 +348,34 @@ function App({ user, profile }) {
     if (ok.length && !gagal.length) toast(`${ok.length} soal Draft tersimpan.`);
     return { ok, gagal };
   };
+  // Suntingan di tempat (web/SuntingSoal.jsx): aturan sama dengan form Penyusunan. Isi berubah = kembali Draft (atau Pending bila dikirim),
+  // jadi soal yang sudah direview tidak bisa berubah isinya tanpa direview ulang.
+  const simpanLangsung = async (id, isi, kirim) => {
+    try {
+      const ref = col.doc(id);
+      const lama = (await ref.get()).data();
+      if (!lama) { toast('Soal sudah tidak ada di server.'); return false; }
+      if (!canEdit({ ...lama, id })) { toast('Soal ini sudah dikirim atau disetujui, jadi tidak bisa Anda ubah.'); return false; }
+      if ((lama.status === 'approved' || lama.status === 'pending') && !window.confirm(`Soal ini berstatus ${lama.status === 'approved' ? 'Approved' : 'menunggu review'}. Menyimpan perubahan mengembalikannya ke Draft. Lanjutkan?`)) return false;
+      const d = {};
+      for (const [k, v] of Object.entries(isi)) if (FIELDS.includes(k) && k !== 'opsi' && String(v ?? '') !== String(lama[k] ?? (k === 'bentuk' ? 'pilgan' : ''))) d[k] = v;
+      if (['A', 'B', 'C', 'D', 'E'].some((k) => String((isi.opsi || {})[k] || '') !== String((lama.opsi || {})[k] || ''))) d.opsi = isi.opsi;
+      const baru = { ...lama, ...d };
+      const ai = { dibuat: false, model: '', verifikasi: '', buta: '', ...(lama.ai || {}) };
+      const K = window.Kutipan;
+      if ('pembahasan' in d && K && baru.teks) { try { ai.verifikasi = K.periksaKutipan(K.bidangDariSoal(baru), baru.teks).status; } catch (e) { ai.verifikasi = ''; } }
+      if ('pertanyaan' in d || 'opsi' in d || 'kunci' in d || 'bentuk' in d || 'stimulus' in d) ai.buta = '';
+      const tulis = { ...d, ai, status: kirim ? 'pending' : 'draft', catatan: '', updatedAt: ts() };
+      if (RW.adaPerubahan(lama, { ...lama, ...tulis })) {
+        const b = db.batch(); b.update(ref, tulis); b.set(ref.collection('riwayat').doc(), RW.buatRiwayat(lama, { uid: user.uid, nama: displayName }, ts()));
+        try { await b.commit(); } catch (e) { if (e && e.code === 'permission-denied') await ref.update(tulis); else throw e; }
+      } else await ref.update(tulis);
+      setExtra((x) => x.map((s) => (s.id === id ? { ...s, ...d, ai, status: tulis.status, catatan: '' } : s)));
+      if (editingId === id) kosongkanForm();
+      toast(kirim ? 'Soal disimpan dan dikirim ke editor.' : 'Soal tersimpan sebagai Draft.');
+      return true;
+    } catch (e) { toast(failMsg(e)); return false; }
+  };
   const saveDraft = async () => { if (await commit('draft')) toast('Draft tersimpan (status Draft). Cari di tab Bank Soal.'); };
   // Simpan massal hasil Paket Dauri (Draft atau Pending). Status ai.verifikasi dihitung ulang terhadap segmen sumbernya (kutipan ada di pembahasan).
   // Aturan Firestore memanggil exists() + get() ke profil peran untuk SETIAP dokumen, dan satu permintaan batch dibatasi 20 panggilan akses.
@@ -712,7 +740,7 @@ function App({ user, profile }) {
           </div>
         )}
         {loaded && tab === 'review' && <Review list={antrian} all={qs} me={me} onApprove={approve} onRevise={revise} />}
-        {loaded && tab === 'bank' && <Bank all={qs} onEdit={edit} onDelete={del} onDeleteMany={delMany} canEdit={canEdit} uid={user.uid} onKirim={kirimPaket} onLanjutkan={lanjutkanPaket} onKirimTab={kirimKeTab} onSimpanSuntingan={simpanSuntinganBank} />}
+        {loaded && tab === 'bank' && <Bank all={qs} onEdit={edit} onSimpanLangsung={simpanLangsung} onDelete={del} onDeleteMany={delMany} canEdit={canEdit} uid={user.uid} onKirim={kirimPaket} onLanjutkan={lanjutkanPaket} onKirimTab={kirimKeTab} onSimpanSuntingan={simpanSuntinganBank} />}
         {loaded && tab === 'export' && <Export all={qs} toast={toast} />}
         {tab === 'luar' && <BankLuar me={user} canReview={canReview} isAdmin={isAdmin} toast={toast} />}
         {loaded && tab === 'fokus' && <FokusUjian all={qs} toast={toast} />}

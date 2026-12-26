@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Save, Undo2, X } from 'lucide-react';
 import * as NK from './lib/naskah.js';
 import * as NM from './lib/naskahMeta.js';
+import SuntingSoal from './SuntingSoal.jsx';
 import * as SB from './lib/suntingBank.js';
 import { penandaNaskah } from './lib/penandaPengguna.js';
 import { bacaPref, ejaanTersimpan } from './lib/dasar.js';
@@ -25,7 +26,7 @@ import { PratinjauNaskah } from './PratinjauNaskah.jsx';
  *   canEdit        (q) => boolean: soal ini boleh diubah pengguna (aturan Firestore tetap yang menentukan)
  *   onSimpan       async ([{ id, perubahan }]) => ({ ok: string[], gagal: [{ id, pesan }] }); tanpa ini tidak ada penyuntingan Latin
  *   onEditPenuh    (q) => void: buka form Penyusunan lengkap untuk soal itu (kutipan, pembahasan, dst.) */
-export default function PratinjauBank({ soal, onTutup, canEdit, onSimpan, onEditPenuh }) {
+export default function PratinjauBank({ soal, onTutup, canEdit, onSimpan, onEditPenuh, onSimpanLangsung }) {
   const cfg = useCfg();
   const profil = React.useContext(ProfilCtx);
   const { P, gagal, ulang } = usePegon();
@@ -39,6 +40,7 @@ export default function PratinjauBank({ soal, onTutup, canEdit, onSimpan, onEdit
   const bisaEdit = idBisa.size > 0;
   const [kunci, setKunci] = useState(bisaEdit); // saat menyunting, kunci (merah) tampil dulu supaya kunci jawaban ikut diperiksa
   const [tampil, setTampil] = useState('dua'); // 'dua' = Latin + Pegon, 'latin', 'pegon'
+  const [rinci, setRinci] = useState(null); // id soal yang form suntingnya terbuka di dalam pratinjau
   const [suntingan, setSuntingan] = useState({}); // id -> soal hasil suntingan (salinan penuh), belum tentu tersimpan
   const [simpanBusy, setSimpanBusy] = useState(false);
   const [pesan, setPesan] = useState(null); // { jenis: 'ok' | 'warn' | 'bad', teks }
@@ -152,6 +154,17 @@ export default function PratinjauBank({ soal, onTutup, canEdit, onSimpan, onEdit
     onTutup(); onEditPenuh(q);
   }, [dasarPerId, onEditPenuh, adaBelum, onTutup]);
 
+  const formRinci = (uid) => {
+    const q = uid === rinci && idBisa.has(uid) && lookup.get(uid);
+    if (!q) return null;
+    return <SuntingSoal key={uid} q={q.soal} bisaKirim onBatal={() => setRinci(null)} onFormLengkap={onEditPenuh ? () => bukaPenuh(uid) : undefined}
+      onSimpan={async (isi, kirim) => {
+        const ok = await onSimpanLangsung(uid, isi, kirim);
+        if (ok) setSuntingan((s) => { const n = { ...s }; delete n[uid]; return n; });
+        return ok;
+      }} />;
+  };
+
   const lebar = bisaEdit && tampil === 'dua' ? 'max-w-7xl' : 'max-w-4xl';
   const warnaPesan = { ok: 'bg-ok-bg text-ok', warn: 'bg-warn-bg text-warn', bad: 'bg-bad-bg text-bad' };
   const tombolTampil = (nilai, label) => (
@@ -197,7 +210,7 @@ export default function PratinjauBank({ soal, onTutup, canEdit, onSimpan, onEdit
             <section aria-label="Sunting soal dalam Latin" className="min-w-0">
               <h3 className="mb-1 text-sm font-bold">Latin <span className="font-normal text-mute">(sumber data, disimpan ke soal)</span></h3>
               <PratinjauNaskah naskah={naskah} lookup={lookup} meta={meta} kunci={kunci} onKunci={setKunci}
-                onUbah={ubahLatin} bisa={(uid) => idBisa.has(uid)} onDetail={onEditPenuh ? bukaPenuh : undefined}
+                onUbah={ubahLatin} bisa={(uid) => idBisa.has(uid)} onDetail={onSimpanLangsung ? (uid) => setRinci((x) => (x === uid ? null : uid)) : undefined} renderDetail={formRinci}
                 peringatan={() => []} disabled={simpanBusy}
                 catatanKaki="Tampilan teks Latin (data sumber). Pegon dibuat mesin dari teks ini dan tidak disimpan di soal." />
             </section>

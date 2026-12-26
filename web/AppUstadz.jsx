@@ -9,6 +9,7 @@ import * as CD from './lib/cadanganDrive.js';
 import * as DR from './lib/drive.js';
 import { Bt, FALLBACK_CFG, mapelUntuk } from './lib/dasar.js';
 import { kamusBersamaMasuk } from './lib/muatPegon.js';
+import SuntingSoal from './SuntingSoal.jsx';
 import * as DUP from './lib/duplikat.js';
 import { BookOpen, CheckCircle2, CloudUpload, Download, Languages, Library, ListChecks, Loader2, PenLine, Pencil, Trash2, Upload } from 'lucide-react';
 import { KreditKaki } from './Merek.jsx';
@@ -185,6 +186,14 @@ export function AppUstadz({ user, profile }) {
     picuCadangan();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+  const simpanLangsung = (id, isi) => {
+    const it = items.find((x) => x.id === id); if (!it) return false;
+    const r = store.simpan(normalForm({ ...it.isi, ...isi }), id);
+    if (!r.ok) { toast(PESAN_SIMPAN[r.reason] || 'Gagal menyimpan soal.'); return false; }
+    if (editingId === id) kosongkanForm();
+    segarkan(); picuCadangan(); toast('Soal tersimpan di perangkat ini.');
+    return true;
+  };
   const edit = (id) => {
     const it = items.find((x) => x.id === id); if (!it) return;
     if (editingId !== id && formBerisi(form) && !window.confirm('Form Penyusunan Soal berisi isian yang belum disimpan. Mengedit soal ini akan menggantinya. Lanjutkan?')) return;
@@ -312,7 +321,7 @@ export function AppUstadz({ user, profile }) {
           <div className="space-y-4">
             <CadanganDriveUstadz dm={dm} busy={drvBusy} err={drvErr} siap={drvSiap} jumlah={items.length} sidik={CD.sidikDaftar(items)} daftar={drvDaftar}
               onAktifkan={() => cadangkan({ aktifkan: true })} onSekarang={() => cadangkan()} onMatikan={matikanCadangan} onDaftar={muatDaftarDrive} onPulih={pulihDariDrive} onTutupDaftar={() => setDrvDaftar(null)} />
-            <SoalSaya store={store} semuaQ={semuaQ} onEdit={edit} onDelete={hapus} onDeleteMany={hapusBanyak} onChanged={() => { segarkan(); picuCadangan(); }} toast={toast} />
+            <SoalSaya store={store} semuaQ={semuaQ} onEdit={edit} onSimpanLangsung={simpanLangsung} onDelete={hapus} onDeleteMany={hapusBanyak} onChanged={() => { segarkan(); picuCadangan(); }} toast={toast} />
           </div>
         )}
         {tab === 'export' && <Export all={semuaQ} toast={toast} />}
@@ -337,8 +346,9 @@ export function AppUstadz({ user, profile }) {
 }
 
 /* ---------- Soal Saya (peran Ustadz): daftar soal di perangkat ini + cadangan berkas ---------- */
-function SoalSaya({ store, semuaQ, onEdit, onDelete, onDeleteMany, onChanged, toast }) {
+function SoalSaya({ store, semuaQ, onSimpanLangsung, onEdit, onDelete, onDeleteMany, onChanged, toast }) {
   const [f, setF] = useState({ mapel: '', tingkat: '', kelas: '', periode: '', bentuk: '' });
+  const [idSunting, setIdSunting] = useState(null);
   const [konfirm, setKonfirm] = useState(null); // id soal, atau '*' untuk semua
   const berkas = useRef(null);
   const list = applyFilter(semuaQ, f);
@@ -373,7 +383,7 @@ function SoalSaya({ store, semuaQ, onEdit, onDelete, onDeleteMany, onChanged, to
       </div>
       <Filters f={f} setF={setF} count={list.length} qs={semuaQ} />
       <BilahPilih pl={pl} total={list.length}>
-        <Btn kind="ghost" disabled={pl.dipilih.length !== 1} onClick={() => { const q = pl.dipilih[0]; pl.tutup(); onEdit(q.id); }}><Pencil size={15} />Edit</Btn>
+        <Btn kind="ghost" disabled={pl.dipilih.length !== 1} onClick={() => { const q = pl.dipilih[0]; pl.tutup(); setIdSunting(q.id); }}><Pencil size={15} />Edit</Btn>
         {pl.konfirm
           ? <><Btn kind="danger" onClick={() => { onDeleteMany(pl.dipilih.map((q) => q.id)); pl.tutup(); }}><Trash2 size={15} />Ya, hapus {pl.dipilih.length} soal</Btn><Btn kind="ghost" onClick={() => pl.setKonfirm(false)}>Batal</Btn></>
           : <Btn kind="ghost" disabled={!pl.dipilih.length} onClick={() => pl.setKonfirm(true)}><Trash2 size={15} />Hapus ({pl.dipilih.length})</Btn>}
@@ -387,10 +397,12 @@ function SoalSaya({ store, semuaQ, onEdit, onDelete, onDeleteMany, onChanged, to
               <div className="flex flex-wrap items-center gap-2"><Meta q={q} /></div>
               <span className="text-xs text-mute">{refText(q)}<RefArab q={q} /></span>
             </div>
-            <QuestionView q={q} />
+            {idSunting === q.id
+              ? <SuntingSoal q={q} onSimpan={async (isi) => onSimpanLangsung(q.id, isi)} onBatal={() => setIdSunting(null)} onFormLengkap={() => onEdit(q.id)} />
+              : <QuestionView q={q} />}
             {q.teks && <TeksKitabLipat q={q} />}
             <div className="mt-4 flex flex-wrap gap-2">
-              <Btn kind="ghost" onClick={() => onEdit(q.id)}><Pencil size={15} />Edit</Btn>
+              <Btn kind="ghost" onClick={() => setIdSunting(q.id)}><Pencil size={15} />Edit</Btn>
               {konfirm === q.id ? (
                 <>
                   <Btn kind="danger" onClick={() => { onDelete(q.id); setKonfirm(null); }}><Trash2 size={15} />Ya, hapus</Btn>

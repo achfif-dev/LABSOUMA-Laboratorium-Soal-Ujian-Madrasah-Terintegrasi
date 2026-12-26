@@ -11,6 +11,7 @@ import { Badge, Empty, Meta, QuestionView, RefArab, SourceLink, TahapChip, TautK
 import { TeksKitabLipat } from './TeksKitabSorot.jsx';
 
 // Pratinjau Word (kertas Dauri + Pegon) dimuat saat pertama dibuka, bukan bersama tab Bank Soal.
+import SuntingSoal from './SuntingSoal.jsx';
 const PratinjauBank = lazyPanel(() => import('./PratinjauBank.jsx'));
 
 /* ---------- Pilih massal (dipakai Bank Soal dan Soal Saya) ---------- */
@@ -53,12 +54,13 @@ export function BilahPilih({ pl, total, children }) {
   );
 }
 
-export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', onKirim, onKirimTab, onSimpanSuntingan, onLanjutkan }) {
+export function Bank({ all, onSimpanLangsung, onEdit, onDelete, onDeleteMany, canEdit, uid = '', onKirim, onKirimTab, onSimpanSuntingan, onLanjutkan }) {
   const alur = useAlur();
   const FAWAL = { mapel: '', tingkat: '', kelas: '', periode: '', status: 'approved', paket: '', kitab: '', bab: '' };
   const [f, setF] = useState(() => bacaPref('bankFilter', FAWAL));
   useDraftSync('bankFilter', f, JSON.stringify(f) === JSON.stringify(FAWAL));
   const [confirm, setConfirm] = useState(null);
+  const [idSunting, setIdSunting] = useState(null); // soal yang sedang disunting di kartunya
   const [kirimBusy, setKirimBusy] = useState('');
   const [idPratinjau, setIdPratinjau] = useState(null); // id soal yang sedang dipratinjau seperti Word, atau null
   // Daftar soal pratinjau diturunkan dari `all` (bukan salinan), supaya soal yang baru disimpan dari pratinjau langsung tampil terbaru.
@@ -96,7 +98,9 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
             {q.status === 'revision' && q.catatan && (
               <p className="mb-3 rounded-lg bg-bad-bg px-3 py-2 text-sm text-bad"><span className="font-semibold">Catatan editor: </span>{q.catatan}</p>
             )}
-            <QuestionView q={q} />
+            {idSunting === q.id && canEdit(q)
+              ? <SuntingSoal q={q} bisaKirim={q.status === 'draft' || q.status === 'revision'} onSimpan={(isi, kirim) => onSimpanLangsung(q.id, isi, kirim)} onBatal={() => setIdSunting(null)} onFormLengkap={() => onEdit(q)} />
+              : <QuestionView q={q} />}
             {q.teks && (
               <TeksKitabLipat q={q}>
                 {q.sumberUrl && <p className="mt-1 text-xs text-mute">Sumber: <SourceLink url={q.sumberUrl} /></p>}
@@ -110,8 +114,8 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
               <Btn kind="soft" onClick={() => setPratinjau([q])}><FileText size={15} />Pratinjau Word</Btn>
               <Btn kind="soft" onClick={() => onKirimTab('fokus', [q.id])}><ListChecks size={15} />Ke Fokus Ujian</Btn>
             </div>}
-            {canEdit(q) && <div className="mt-4 flex flex-wrap gap-2">
-              <Btn kind={q.status === 'revision' ? 'primary' : 'ghost'} onClick={() => onEdit(q)}><Pencil size={15} />{q.status === 'revision' ? 'Perbaiki' : 'Edit'}</Btn>
+            {canEdit(q) && idSunting !== q.id && <div className="mt-4 flex flex-wrap gap-2">
+              <Btn kind={q.status === 'revision' ? 'primary' : 'ghost'} onClick={() => setIdSunting(q.id)}><Pencil size={15} />{q.status === 'revision' ? 'Perbaiki' : 'Edit'}</Btn>
               {confirm === q.id ? (
                 <>
                   <Btn kind="danger" onClick={() => { onDelete(q.id); setConfirm(null); }}><Trash2 size={15} />Ya, hapus</Btn>
@@ -123,7 +127,7 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
   );
   return (
     <div className="fade-in space-y-4">
-      {pratinjau && pratinjau.length > 0 && <PratinjauBank soal={pratinjau} onTutup={() => setIdPratinjau(null)} canEdit={canEdit} onSimpan={onSimpanSuntingan} onEditPenuh={onEdit} />}
+      {pratinjau && pratinjau.length > 0 && <PratinjauBank soal={pratinjau} onTutup={() => setIdPratinjau(null)} canEdit={canEdit} onSimpan={onSimpanSuntingan} onEditPenuh={onEdit} onSimpanLangsung={onSimpanLangsung} />}
       <Filters f={f} setF={setF} withStatus count={list.length} qs={all} uid={uid} />
       {(opsiKitab.length > 1 || f.kitab) && (
         <div className="flex flex-wrap gap-3">
@@ -140,7 +144,7 @@ export function Bank({ all, onEdit, onDelete, onDeleteMany, canEdit, uid = '', o
         </div>
       )}
       <BilahPilih pl={pl} total={list.length}>
-        <Btn kind="ghost" disabled={pl.dipilih.length !== 1 || !canEdit(pl.dipilih[0])} onClick={() => { const q = pl.dipilih[0]; pl.tutup(); onEdit(q); }}><Pencil size={15} />Edit</Btn>
+        <Btn kind="ghost" disabled={pl.dipilih.length !== 1 || !canEdit(pl.dipilih[0])} onClick={() => { const q = pl.dipilih[0]; pl.tutup(); setIdSunting(q.id); }}><Pencil size={15} />Edit</Btn>
         <Btn kind="soft" disabled={!pl.dipilih.length} onClick={() => setPratinjau(pl.dipilih)}><FileText size={15} />Pratinjau Word ({pl.dipilih.length})</Btn>
         {onKirimTab && <Btn kind="soft" disabled={!approvedDipilih.length} onClick={() => { const ids = approvedDipilih.map((q) => q.id); pl.tutup(); onKirimTab('export', ids); }}><Download size={15} />Ke Export ({approvedDipilih.length})</Btn>}
         {onKirimTab && <Btn kind="soft" disabled={!approvedDipilih.length} onClick={() => { const ids = approvedDipilih.map((q) => q.id); pl.tutup(); onKirimTab('fokus', ids); }}><ListChecks size={15} />Ke Fokus Ujian ({approvedDipilih.length})</Btn>}
