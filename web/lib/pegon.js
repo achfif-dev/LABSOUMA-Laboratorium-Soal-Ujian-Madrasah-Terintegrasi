@@ -523,8 +523,9 @@ function transliterateWordCore(rawWord){
   if (ar){
     const prefixPg = ar.prefix ? transliterateBase(ar.prefix, true).pegon : '';
     const sufInfo = pegonForAffixSuffix(ar.suffix);
+    // Ta marbutah hanya sah di ujung kata: bila akhiran disambung, ditulis ta biasa (حرمة + ي -> حرمتي).
     const pegon = sufInfo.joined
-      ? (prefixPg + ar.arabic + sufInfo.text)
+      ? (prefixPg + (sufInfo.text ? ar.arabic.replace(/ة$/, 'ت') : ar.arabic) + sufInfo.text)
       : (prefixPg + ar.arabic + (sufInfo.text ? ' ' + sufInfo.text : ''));
     return { pegon, flagged:false, note:'serapan Arab' };
   }

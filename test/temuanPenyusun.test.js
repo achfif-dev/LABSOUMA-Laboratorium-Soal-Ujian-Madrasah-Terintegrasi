@@ -26,3 +26,20 @@ test('kamus pesantren menjadi lapisan dasar tanpa menimpa kamus pengguna', () =>
   assert.equal(convertText(k).pegon, v);
   assert.equal(convertText('ayah').pegon.includes('آية'), false);
 });
+
+test('kamus 1.4: serapan umum terbaca, kata Indonesia berimbuhan tidak terurai, ta marbutah tidak di tengah kata', () => {
+  const { arabic } = JSON.parse(readFileSync(new URL('../docs/kamus-serapan-arab-kitab-pesantren.json', import.meta.url), 'utf8'));
+  kamus.muatPesantren(arabic);
+  const p = (t) => convertText(t).pegon;
+  assert.equal(p('musibah'), 'مصيبة');
+  assert.equal(p('istikamah'), 'استقامة');
+  assert.doesNotMatch(p('mengalami'), /عالم/);
+  assert.doesNotMatch(p('dihormati'), /ة./);
+});
+
+test('nama jenjang madrasah: semua variasi ejaan menghasilkan ejaan Arab yang sama', () => {
+  const { arabic } = JSON.parse(readFileSync(new URL('../docs/kamus-serapan-arab-kitab-pesantren.json', import.meta.url), 'utf8'));
+  kamus.muatPesantren(arabic);
+  for (const [arab, ejaan] of [['ابتدائية', 'Ibtidaiyah Ibtidaiyyah Ibtidaiah'], ['ثانوية', 'Tsanawiyah Tsanawiyyah Sanawiyah Sanawiah'], ['عالية', 'Aliyah Aliyyah Aliah']])
+    for (const e of ejaan.split(' ')) assert.equal(convertText(e).pegon, arab, e);
+});
