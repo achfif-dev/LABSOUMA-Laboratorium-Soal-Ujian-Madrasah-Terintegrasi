@@ -6,7 +6,7 @@ import JSZip from 'jszip';
 import { bagiProporsional, bagiLevel, bagiTeks, rencanaPaket, urutkanSoal, komposisiSah, labelHalaman, MAKS_SEGMEN, MAKS_MATERI, MAKS_BUTIR_PANGGILAN, KOMPOSISI_BAWAAN } from '../web/lib/paket.js';
 import { PRESET_DAURI, susunNaskah, kutipanKunci } from '../web/lib/naskah.js';
 import { buatNaskah } from '../web/lib/naskahDocx.js';
-import { generatePaket, validatePaket, normalisasiButir, targetKunci, LABEL_KUTIPAN } from '../src/paketService.js';
+import { generatePaket, validatePaket, normalisasiButir, targetKunci, LABEL_KUTIPAN, sistemPaketFor } from '../src/paketService.js';
 
 const KALIMAT = ['الْمِيَاهُ الَّتِي يَجُوزُ بِهَا التَّطْهِيرُ سَبْعُ مِيَاهٍ مَاءُ السَّمَاءِ وَمَاءُ الْبَحْرِ وَمَاءُ النَّهْرِ.', 'شُرُوطُ صِحَّةِ الصَّلَاةِ خَمْسَةٌ الطَّهَارَةُ وَاسْتِقْبَالُ الْقِبْلَةِ وَدُخُولُ الْوَقْتِ.', 'الْمُسَافِرُ يَجُوزُ لَهُ قَصْرُ الصَّلَاةِ الرُّبَاعِيَّةِ إِذَا بَلَغَ سَفَرُهُ مَرْحَلَتَيْنِ.'];
 // Teks Arab sepanjang `n` karakter lebih: paragraf berisi beberapa kalimat bergantian.
@@ -343,4 +343,14 @@ test('sunting butir paket: pembahasan dipecah dan digabung tanpa kehilangan kuti
   // Round-trip dengan keluaran server: normalisasiButir menulis format yang bisa dipecah kembali.
   const r = normalisasiButir({ ...pil(1), kutipan_kitab: ar }, { bentuk: 'pilgan', level: 'L1' }, teks);
   assert.equal(pecahPembahasan(r.soal.pembahasan).kutipan, ar);
+});
+
+test('gaya penyusun hanya untuk teks Arab dan penggantian aturan dasar benar-benar terjadi', () => {
+  const ar = sistemPaketFor('ar');
+  assert.match(ar, /GAYA PENYUSUN MADRASAH/);
+  assert.doesNotMatch(ar, /pilgan: kalimat tanya/);
+  assert.doesNotMatch(ar, /teks Arab hanya pada "kutipan_kitab"/);
+  const id = sistemPaketFor('id');
+  assert.doesNotMatch(id, /GAYA PENYUSUN/);
+  assert.match(id, /pilgan: kalimat tanya/);
 });
